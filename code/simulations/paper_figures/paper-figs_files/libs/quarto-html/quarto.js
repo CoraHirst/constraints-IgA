@@ -1,5 +1,8 @@
+<<<<<<< HEAD
 import * as tabsets from "./tabsets/tabsets.js";
 
+=======
+>>>>>>> origin/Mns-with-flux
 const sectionChanged = new CustomEvent("quarto-sectionChanged", {
   detail: {},
   bubbles: true,
@@ -11,7 +14,11 @@ const layoutMarginEls = () => {
   // Find any conflicting margin elements and add margins to the
   // top to prevent overlap
   const marginChildren = window.document.querySelectorAll(
+<<<<<<< HEAD
     ".column-margin.column-container > *, .margin-caption, .aside"
+=======
+    ".column-margin.column-container > * "
+>>>>>>> origin/Mns-with-flux
   );
 
   let lastBottom = 0;
@@ -20,14 +27,35 @@ const layoutMarginEls = () => {
       // clear the top margin so we recompute it
       marginChild.style.marginTop = null;
       const top = marginChild.getBoundingClientRect().top + window.scrollY;
+<<<<<<< HEAD
       if (top < lastBottom) {
         const marginChildStyle = window.getComputedStyle(marginChild);
         const marginBottom = parseFloat(marginChildStyle["marginBottom"]);
         const margin = lastBottom - top + marginBottom;
+=======
+      console.log({
+        childtop: marginChild.getBoundingClientRect().top,
+        scroll: window.scrollY,
+        top,
+        lastBottom,
+      });
+      if (top < lastBottom) {
+        const margin = lastBottom - top;
+>>>>>>> origin/Mns-with-flux
         marginChild.style.marginTop = `${margin}px`;
       }
       const styles = window.getComputedStyle(marginChild);
       const marginTop = parseFloat(styles["marginTop"]);
+<<<<<<< HEAD
+=======
+
+      console.log({
+        top,
+        height: marginChild.getBoundingClientRect().height,
+        marginTop,
+        total: top + marginChild.getBoundingClientRect().height + marginTop,
+      });
+>>>>>>> origin/Mns-with-flux
       lastBottom = top + marginChild.getBoundingClientRect().height + marginTop;
     }
   }
@@ -37,6 +65,7 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
   // Recompute the position of margin elements anytime the body size changes
   if (window.ResizeObserver) {
     const resizeObserver = new window.ResizeObserver(
+<<<<<<< HEAD
       throttle(() => {
         layoutMarginEls();
         if (
@@ -46,6 +75,9 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
           quartoToggleReader();
         }
       }, 50)
+=======
+      throttle(layoutMarginEls, 50)
+>>>>>>> origin/Mns-with-flux
     );
     resizeObserver.observe(window.document.body);
   }
@@ -66,19 +98,28 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
     }
   };
 
+<<<<<<< HEAD
   // dispatch for htmlwidgets
   // they use slideenter event to trigger resize
   function fireSlideEnter() {
+=======
+  // fire slideEnter for bootstrap tab activations (for htmlwidget resize behavior)
+  function fireSlideEnter(e) {
+>>>>>>> origin/Mns-with-flux
     const event = window.document.createEvent("Event");
     event.initEvent("slideenter", true, true);
     window.document.dispatchEvent(event);
   }
+<<<<<<< HEAD
 
+=======
+>>>>>>> origin/Mns-with-flux
   const tabs = window.document.querySelectorAll('a[data-bs-toggle="tab"]');
   tabs.forEach((tab) => {
     tab.addEventListener("shown.bs.tab", fireSlideEnter);
   });
 
+<<<<<<< HEAD
   // dispatch for shiny
   // they use BS shown and hidden events to trigger rendering
   function distpatchShinyEvents(previous, current) {
@@ -101,6 +142,10 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
     },
     false
   );
+=======
+  // fire slideEnter for tabby tab activations (for htmlwidget resize behavior)
+  document.addEventListener("tabby", fireSlideEnter, false);
+>>>>>>> origin/Mns-with-flux
 
   // Track scrolling and mark TOC links as active
   // get table of contents and sidebar (bail if we don't have at least one)
@@ -118,7 +163,11 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
       if (link.href.indexOf("#") !== -1) {
         const anchor = link.href.split("#")[1];
         const heading = window.document.querySelector(
+<<<<<<< HEAD
           `[data-anchor-id="${anchor}"]`
+=======
+          `[data-anchor-id=${anchor}]`
+>>>>>>> origin/Mns-with-flux
         );
         if (heading) {
           // Add the class
@@ -158,10 +207,15 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
       window.innerHeight + window.pageYOffset >=
       window.document.body.offsetHeight
     ) {
+<<<<<<< HEAD
       // This is the no-scroll case where last section should be the active one
       sectionIndex = 0;
     } else {
       // This finds the last section visible on screen that should be made active
+=======
+      sectionIndex = 0;
+    } else {
+>>>>>>> origin/Mns-with-flux
       sectionIndex = [...sections].reverse().findIndex((section) => {
         if (section) {
           return window.pageYOffset >= section.offsetTop - sectionMargin;
@@ -249,10 +303,14 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
   }
 
   async function findAndActivateCategories() {
+<<<<<<< HEAD
     // Categories search with listing only use path without query
     const currentPagePath = offsetAbsoluteUrl(
       window.location.origin + window.location.pathname
     );
+=======
+    const currentPagePath = offsetAbsoluteUrl(window.location.href);
+>>>>>>> origin/Mns-with-flux
     const response = await fetch(offsetRelativeUrl("listings.json"));
     if (response.status == 200) {
       return response.json().then(function (listingPaths) {
@@ -260,10 +318,16 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
         for (const listingPath of listingPaths) {
           const pathWithoutLeadingSlash = listingPath.listing.substring(1);
           for (const item of listingPath.items) {
+<<<<<<< HEAD
             const encodedItem = encodeURI(item);
             if (
               encodedItem === currentPagePath ||
               encodedItem === currentPagePath + "index.html"
+=======
+            if (
+              item === currentPagePath ||
+              item === currentPagePath + "index.html"
+>>>>>>> origin/Mns-with-flux
             ) {
               // Resolve this path against the offset to be sure
               // we already are using the correct path to the listing
@@ -347,7 +411,10 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
           for (const child of el.children) {
             child.style.opacity = 0;
             child.style.overflow = "hidden";
+<<<<<<< HEAD
             child.style.pointerEvents = "none";
+=======
+>>>>>>> origin/Mns-with-flux
           }
 
           nexttick(() => {
@@ -389,7 +456,10 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
 
               const clone = child.cloneNode(true);
               clone.style.opacity = 1;
+<<<<<<< HEAD
               clone.style.pointerEvents = null;
+=======
+>>>>>>> origin/Mns-with-flux
               clone.style.display = null;
               toggleContents.append(clone);
             }
@@ -464,7 +534,10 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
           for (const child of el.children) {
             child.style.opacity = 1;
             child.style.overflow = null;
+<<<<<<< HEAD
             child.style.pointerEvents = null;
+=======
+>>>>>>> origin/Mns-with-flux
           }
 
           const placeholderEl = window.document.getElementById(
@@ -765,14 +838,21 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
 
     // See if there is an active child to this element
     let hasActiveChild = false;
+<<<<<<< HEAD
     for (const child of el.children) {
+=======
+    for (child of el.children) {
+>>>>>>> origin/Mns-with-flux
       hasActiveChild = walk(child, depth) || hasActiveChild;
     }
 
     // Process the collapse state if this is an UL
     if (el.tagName === "UL") {
       if (tocOpenDepth === -1 && depth > 1) {
+<<<<<<< HEAD
         // toc-expand: false
+=======
+>>>>>>> origin/Mns-with-flux
         el.classList.add("collapse");
       } else if (
         depth <= tocOpenDepth ||
@@ -791,9 +871,16 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
   };
 
   // walk the TOC and expand / collapse any items that should be shown
+<<<<<<< HEAD
   if (tocEl) {
     updateActiveLink();
     walk(tocEl, 0);
+=======
+
+  if (tocEl) {
+    walk(tocEl, 0);
+    updateActiveLink();
+>>>>>>> origin/Mns-with-flux
   }
 
   // Throttle the scroll event and walk peridiocally
@@ -812,10 +899,13 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
   window.addEventListener(
     "resize",
     throttle(() => {
+<<<<<<< HEAD
       if (tocEl) {
         updateActiveLink();
         walk(tocEl, 0);
       }
+=======
+>>>>>>> origin/Mns-with-flux
       if (!isReaderMode()) {
         hideOverlappedSidebars();
       }
@@ -825,7 +915,102 @@ window.document.addEventListener("DOMContentLoaded", function (_event) {
   highlightReaderToggle(isReaderMode());
 });
 
+<<<<<<< HEAD
 tabsets.init();
+=======
+// grouped tabsets
+window.addEventListener("pageshow", (_event) => {
+  function getTabSettings() {
+    const data = localStorage.getItem("quarto-persistent-tabsets-data");
+    if (!data) {
+      localStorage.setItem("quarto-persistent-tabsets-data", "{}");
+      return {};
+    }
+    if (data) {
+      return JSON.parse(data);
+    }
+  }
+
+  function setTabSettings(data) {
+    localStorage.setItem(
+      "quarto-persistent-tabsets-data",
+      JSON.stringify(data)
+    );
+  }
+
+  function setTabState(groupName, groupValue) {
+    const data = getTabSettings();
+    data[groupName] = groupValue;
+    setTabSettings(data);
+  }
+
+  function toggleTab(tab, active) {
+    const tabPanelId = tab.getAttribute("aria-controls");
+    const tabPanel = document.getElementById(tabPanelId);
+    if (active) {
+      tab.classList.add("active");
+      tabPanel.classList.add("active");
+    } else {
+      tab.classList.remove("active");
+      tabPanel.classList.remove("active");
+    }
+  }
+
+  function toggleAll(selectedGroup, selectorsToSync) {
+    for (const [thisGroup, tabs] of Object.entries(selectorsToSync)) {
+      const active = selectedGroup === thisGroup;
+      for (const tab of tabs) {
+        toggleTab(tab, active);
+      }
+    }
+  }
+
+  function findSelectorsToSyncByLanguage() {
+    const result = {};
+    const tabs = Array.from(
+      document.querySelectorAll(`div[data-group] a[id^='tabset-']`)
+    );
+    for (const item of tabs) {
+      const div = item.parentElement.parentElement.parentElement;
+      const group = div.getAttribute("data-group");
+      if (!result[group]) {
+        result[group] = {};
+      }
+      const selectorsToSync = result[group];
+      const value = item.innerHTML;
+      if (!selectorsToSync[value]) {
+        selectorsToSync[value] = [];
+      }
+      selectorsToSync[value].push(item);
+    }
+    return result;
+  }
+
+  function setupSelectorSync() {
+    const selectorsToSync = findSelectorsToSyncByLanguage();
+    Object.entries(selectorsToSync).forEach(([group, tabSetsByValue]) => {
+      Object.entries(tabSetsByValue).forEach(([value, items]) => {
+        items.forEach((item) => {
+          item.addEventListener("click", (_event) => {
+            setTabState(group, value);
+            toggleAll(value, selectorsToSync[group]);
+          });
+        });
+      });
+    });
+    return selectorsToSync;
+  }
+
+  const selectorsToSync = setupSelectorSync();
+  for (const [group, selectedName] of Object.entries(getTabSettings())) {
+    const selectors = selectorsToSync[group];
+    // it's possible that stale state gives us empty selections, so we explicitly check here.
+    if (selectors) {
+      toggleAll(selectedName, selectors);
+    }
+  }
+});
+>>>>>>> origin/Mns-with-flux
 
 function throttle(func, wait) {
   let waiting = false;
