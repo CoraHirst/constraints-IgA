@@ -142,36 +142,35 @@ d_L = log(2)/t_half_L #decay rate in the lumen
 ```
 
 ```{r define-parameters}
+# generation of new response
+Ap = 100 #peak antibody titer will be the same as Mns for 90 days
+#initial ab titer
+A0 = 1 # initial specific ab concentration
+tp = 5 #time of peak titer -- days
+
+# steady state nonspecific antibodies
+t_halfs = c(30,90,400,4000) #half lives of mucosal ab in days - 1 month, 3 months, 1 year, 10 years :) 
+d_mus = log(2)/t_halfs #half lives in days
+  names(d_mus) = t_halfs
+c = Ap*(log(2)/min(t_halfs))# calculate c such that the minimum M_ns = Ap = 100
+Mns_vec = c/d_mus #vector of approximate ss solutions
+  names(Mns_vec) = t_halfs
+
+
 # transport
 Vmax = 10^3 # order of magnitude of peak response # we might vary this later
 k2 = 1/(2/24) #rate of transport - 1/T of transport which is 1/2hours or 1/2/24ths of a day
 RT = Vmax/k2 #total number (concentration) of receptors, Vmax = k2RT
-k1 = k2/10^3 #k2/min(Mns_vec) #rate of antibody binding such that KM is order of magnitude of min of the Mns
-KM = k2/k1 #checking KM
+KM = Ap #choosing KM such that at peak in the absence of Mns, Ms would achieve 50% of max flux at peak
+k1 = k2/KM #k2/min(Mns_vec) #rate of antibody binding such that KM is on the order of 10
 
 # dynamics in the lumen 
 t_half_L = 3 #half life of antibodies in the lumen, in days
 d_L = log(2)/t_half_L #decay rate in the lumen
 
-# steady state nonspecific antibodies
-c = 1*10^5 #rate of influx of nonspecific IgA, Ab/time - comes from pb/dA - in mg/dl per day
-t_halfs = c(14,30,90,400, 4000, 20000) #half lives of mucosal ab in days - 2 weeks, 1 month, 3 months, 1 year, 10 years, 50 years
-d_mus = log(2)/t_halfs #half lives in days
-names(d_mus) = t_halfs
-names(d_mus) = t_halfs
-Mns_vec = c/d_mus #vecotr of approximate ss solutions
-names(Mns_vec) = t_halfs
 
-# generation of new response
-Ap = Mns_vec["90"] #peak antibody titer will be the same as Mns for 90 days
-#initial ab titer
-A0 = 1 # initial specific ab concentration
-tp = 5 #time of peak titer -- days
-
-# will be calculated when iterating through d_mu
-#r0 = (2*log(Ap/A0)/tp) + d_mu #initial/greatest exponential expansion rate
-#alpha = (r0 - d_mu)/tp # rate of decay of exponential growth rate
-
+# Total time to plot responses
+Tmax = 90
 ```
 
 

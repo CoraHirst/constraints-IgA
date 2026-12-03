@@ -119,7 +119,7 @@ IgA_competition.model <- function(t, y, parms)  # Single partial immune class (R
 
 
 
-############ Recall Responses Model Popualtions ###########
+############ Recall Responses Model Populations ###########
 
 #####################################################
 # Antibody concentrations in the respiratory mucosa #
