@@ -158,17 +158,19 @@ Mab_titers = lapply(t_halfs, function(t_half){
 }) %>% do.call(rbind, .) #concatenates all dfs from lapply list into a single df rowwise
 
 ### Plot
-plot = ggplot() + geom_line(data = Mab_titers, aes(x = time, y = log10(Ms), group = factor(t_half), col = factor(t_half), linetype = "Ms"), lwd = 1.5) +
-  geom_line(data = Mab_titers, aes(x = time, y = log10(Mns), group = factor(t_half), col = factor(t_half), linetype = "Mns"), lwd = 1.5) + 
+plot = ggplot() + geom_line(data = Mab_titers, aes(x = time, y = (Ms), group = factor(t_half), col = factor(t_half), linetype = "Ms"), lwd = 1.5) +
+  geom_line(data = Mab_titers, aes(x = time, y = (Mns), group = factor(t_half), col = factor(t_half), linetype = "Mns"), lwd = 1.5) + 
+  scale_y_continuous(transform = "log10")+
   scale_color_manual(values = my_colors) +
-  scale_linetype_manual(values = c("Ms" = "solid", "Mns" = "dashed")) +
-  labs(x = "time, days", y = bquote("log"[10]~"Ab in mucosa"), col = "Mucosal Ab \nhalf-life, days", linetype = "Specificity", title = "[Ms] and [Mns] over the course of infection") +
+  scale_linetype_manual(values = c("Ms" = "solid", "Mns" = "dashed"), labels = c("Ms" = bquote(M[s]), "Mns" = bquote(M[ns]))) +
+  labs(x = "time, days", y = bquote("titer in mucosa"), col = bquote("T"[1/2]~", days"), linetype = "Specificity", title = "[Ms] and [Mns] over the course of infection") +
   theme_bw() +
   theme(element_text(hjust = 0), 
-        axis.title = element_text(size = 16), # Increases both x and y axis titles
-        axis.text = element_text(size = 14),
-        legend.text = element_text(size = 14),
-        legend.title = element_text(size = 16))
+        axis.title = element_text(size = 25), # Increases both x and y axis titles
+        axis.text = element_text(size = 20),
+        legend.text = element_text(size = 20),
+        legend.title = element_text(size = 25), 
+        legend.key.width = unit(0.06, "npc"))
   
 
 #print to viewer
@@ -258,10 +260,10 @@ plot = ggplot() + geom_line(data = MM_soln, aes(x = time, y = (phi_s), group = f
   scale_linetype_manual(values = c("phi_s" = "solid", "phi_ns" = "dashed"), labels = c("phi_s" = expression(phi[s]), "phi_ns" = expression( phi[ns]))) +
   labs(x = "time, days", y = bquote(phi[Ab] ~ ", day"^-1), col = bquote("T"[1/2] ~ ", days"), linetype = "Specificity") +
   theme_bw()+
-  theme(axis.text = element_text(size = 25),
-        axis.title = element_text(size = 25),
-        legend.title = element_text(size = 25),
-        legend.text = element_text(size = 25, hjust = 0),
+  theme(axis.text = element_text(size = 14),
+        axis.title = element_text(size = 16),
+        legend.title = element_text(size = 16),
+        legend.text = element_text(size = 14, hjust = 0),
         legend.key.width = unit(0.06, "npc")) 
 
 #print to system viewer
@@ -638,7 +640,7 @@ filled.contour(
 
 and we can do the same heatmap but for peak Ls instead of peak flux:
 
-```{r fig-2D}
+```{r calculate-peak-ls-heatmap}
 # generation of new response
 fold_diffs = 10^seq(-1, 1, by = 0.05) # fold change in peak titer relative to global Ap (= 100) -> peaks from 10 to 1000; coarser grid since each cell is an ODE solve
 
@@ -671,54 +673,60 @@ heatmap_matrix_Ls = sapply(fold_diffs, function(fold){ #columns
 })
 ```
 
+
 ```{r heatmap-gradual}
-### plot on log10 scale
-x_ticks = c(30, 100, 300, 1000, 3000)   # half-life ticks (days)
-y_ticks = c(10, 30, 100, 300, 1000)     # peak titer ticks
-zlog    = log10(heatmap_matrix_Ls)
+### continuous-fill heatmap of peak Ls, same contour lines
+x_ticks = c(30, 100, 300, 1000, 3000)
+y_ticks = c(1, 3, 10, 30, 100)
+zlog = log10(heatmap_matrix_Ls)
+lev  = pretty(range(zlog, finite = TRUE), 4)
+pal  = hcl.colors(256, "Inferno", rev = TRUE)
 
-lev      = pretty(range(zlog, finite = TRUE), 4)          # contour lines (unchanged)
-lev_fill = seq(min(lev), max(lev), length.out = 101)      # fine fill -> smooth gradient
+plot_Ls_smooth = function(x = log10(t_halfs), y = log10(Ap*fold_diffs), z = zlog,
+                          lev, pal, zlim = range(lev), upsample = 10,
+                          title_pt = 16, text_pt = 14, base_pt = 12) {
+  cex_title = title_pt/base_pt   # axis + legend titles
+  cex_text  = text_pt/base_pt    # tick labels + legend labels
+  # upsample the matrix for the fill so that plotting appears continuous ; contours use the original z fill
+  xf = seq(min(x), max(x), length.out = length(x)*upsample)
+  yf = seq(min(y), max(y), length.out = length(y)*upsample)
+  zr = apply(z, 2, function(col) approx(x, col, xf)$y)          # interpolate along x
+  zf = t(apply(zr, 1, function(row) approx(y, row, yf)$y))      # then along y
+  # map values to colors; raster rows go top -> bottom, so flip y
+  idx = pmin(pmax(round((zf - zlim[1])/diff(zlim)*(length(pal)-1)) + 1, 1), length(pal))
+  ras = as.raster(t(matrix(pal[idx], nrow = length(xf))[, length(yf):1]))
 
-plot_Ls = function() {
-  filled.contour(
-    x = log10(t_halfs),
-    y = log10(Ap*fold_diffs),
-    z = zlog,
-    xlab = expression(paste("Plasma cell half-life, ", days)),
-    ylab = "Peak specific antibody response in mucosa",
-    main = "Peak Specific Antibody in Lumen",
-    levels = lev_fill,                                    # gradual colors
-    color.palette = function(n) hcl.colors(n, "YlGnBu", rev = TRUE),
-    plot.axes = {
-      axis(1, at = log10(x_ticks), labels = x_ticks)
-      axis(2, at = log10(y_ticks), labels = y_ticks)
-      contour(
-        x = log10(t_halfs),
-        y = log10(Ap*fold_diffs),
-        z = zlog,
-        levels = lev,                                     # same lines as before
-        add = TRUE, lwd = 2, col = "black",
-        drawlabels = TRUE,
-        method = "flattest",
-        vfont = c("sans serif", "bold"),
-        labcex = 0.8
-      )
-    },
-    key.axes = axis(4, at = lev),                         # key ticks match the contour lines
-    key.title = title(main = bquote(atop("log"[10], "peak L"[s])), cex.main = 1)
-  )
+  layout(matrix(1:2, 1), widths = c(5, 1.3))
+  # main panel
+  par(mar = c(5, 6.5, 3, 1))
+  plot(NA, xlim = range(x), ylim = range(y), xaxs = "i", yaxs = "i", axes = FALSE,
+       xlab = "", ylab = "", main = "Peak Specific Antibody in Lumen", cex.main = cex_title)
+  title(xlab = "Plasma cell half-life, days", line = 3, cex.lab = cex_title)
+  title(ylab = bquote(atop("Peak specific antibody M"[s], "response in mucosa")), line = 3.5, cex.lab = cex_title)
+  rasterImage(ras, min(x), min(y), max(x), max(y), interpolate = TRUE)
+  contour(x, y, z, levels = lev, add = TRUE, lwd = 2, col = "black",
+          method = "flattest", vfont = c("sans serif", "bold"), labcex = cex_text*0.8)
+  axis(1, at = log10(x_ticks), labels = x_ticks, cex.axis = cex_text)
+  axis(2, at = log10(y_ticks), labels = y_ticks, las = 1, cex.axis = cex_text)
+  box()
+  # continuous color key
+  par(mar = c(5, 0.5, 3, 6))
+  plot(NA, xlim = c(0, 1), ylim = zlim, xaxs = "i", yaxs = "i", axes = FALSE, xlab = "", ylab = "")
+  rasterImage(as.raster(matrix(rev(pal), ncol = 1)), 0, zlim[1], 1, zlim[2], interpolate = TRUE)
+  axis(4, at = lev, las = 1, cex.axis = cex_text); box()
+  mtext(bquote("log"[10] ~ "peak L"[s]), side = 4, line = 3.3, cex = cex_title)
+  layout(1)
 }
 
-# save
-png(here("test2_Ls.png"), width = 2000, height = 1200, res = 300, type = "cairo", antialias = "none")
-plot_Ls()
+png(here("fig-peak-Ls-heatmap.png"), width = 2000, height = 1200, res = 300, pointsize = 12, type = "cairo")
+plot_Ls_smooth(lev = lev, pal = pal)
 dev.off()
 
 # print to screen
-plot_Ls()
-
+plot_Ls_smooth(lev = lev, pal = pal)
 ```
+
+Below is the same figure but discrete levels:
 
 ```{r }
 ### plot
