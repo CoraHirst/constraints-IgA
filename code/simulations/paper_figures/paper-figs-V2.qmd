@@ -25,7 +25,7 @@ MM_function = function(M_s, M_ns) {(Vmax*M_s)/(KM+M_ns+M_s)}
 
 
 #choose plotting colors
-my_colors = c("darkred", "maroon", "darkblue", "forestgreen", "darkorange", "goldenrod") #choose color range
+my_colors = c("#6F1069", "maroon", "orangered3", "goldenrod", "forestgreen", "darkorange", "goldenrod") #choose color range
 num_colors = length(my_colors) #set number of colors needed for plotting
 my_colors = colorRampPalette(my_colors)(num_colors) #increase number of colors staying in color range
 ```
@@ -378,7 +378,7 @@ ODE_solns = lapply(t_halfs, function(t_half){ # half lives in days
 
 ```
 
-```{r fig-2B}
+```{r plot-Ls-over-time}
 ###
 #plot spectific responses in the mucosa - verify ode model
 plot = ggplot() +
@@ -412,6 +412,35 @@ ggsave(plot, file = file)
 
 ```
 
+IT might be helpful to plot the time course of $L_s$ for each half life relative to the peak titer for the 90 day half life (what we think is most biologically relevant). 
+
+```{r fig-2B}
+#peak Ls for the 90 day half life (reference for relative Ls)
+Ls_peak_90 = ODE_solns %>% filter(population == "Ls", t_half == 90) %>% pull(concentration) %>% max()
+
+#plot specific responses in the lumen, relative to peak Ls at 90 day half life
+plot = ggplot() +
+  geom_line(data = ODE_solns %>% filter(population %in% c("Ls")), aes(x = time, y = (concentration/Ls_peak_90), group = interaction(factor(t_half), population), color = factor(t_half)), lwd = 1.5) +
+  scale_y_continuous(limits = c(0,NA)) +
+  scale_color_manual(values = my_colors) +
+  labs(x = "time, days", y = bquote("Relative L"[s]), col = bquote("T"[1/2] ~ ", days")) +
+  theme_bw() +
+  theme(axis.text = element_text(size = 25),
+        axis.title = element_text(size = 25),
+        legend.title = element_text(size = 25),
+        legend.text = element_text(size = 25, hjust = 0),
+        legend.key.width = unit(0.06, "npc")) 
+
+# print to viewer
+print(plot)
+
+#save
+file = here("results", "competition", "fig-relative_Ls_over_time.png")
+ggsave(plot, file = file)
+
+
+
+```
 Note that we are not considering the effect of transport on steady state $M_ns$ here, as we assume the steady state $M_{ns}$ seen here and calculated from $c$ and $d_\mu$ reflect transport as well (goes into term $c$ for simplification... hmm...)
 
 And finally, we might want to report how the peak of the response (flux or Ls? flux is easier, but Ls is what we have in the manuscript) changes as a function of $t_{half}$:
