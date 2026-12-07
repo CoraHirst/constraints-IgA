@@ -1,0 +1,101 @@
+---
+title: "Evolutionary Constraints on the Longevity of IgA Antibody Titers:"
+subtitle: "Outline Part 2: Rapid recall of IgA responses from memory and inducible plasma cells"
+author: "Cora Hirst, Susi Linderman, Carl Davis, Hasan Ahmed, Rustom Antia..."
+output: html
+---
+
+
+```{r setup}
+#install.package("here")
+library(here)
+
+#install.package("ggplot2")
+library(ggplot2)
+
+#install.package("gridExtra")
+library(gridExtra)
+
+#install.packages("tidyverse")
+library(tidyverse)
+
+#install.packages("deSolve")
+library(deSolve)
+
+#load functions
+#source(here("code", "functions", "functions.R"))
+
+#choose plotting colors
+my_colors = c("darkred", "maroon", "darkblue", "forestgreen", "darkorange", "goldenrod") #choose color range
+num_colors = length(my_colors) #set number of colors needed for plotting
+my_colors = colorRampPalette(my_colors)(num_colors) #increase number of colors staying in color range
+```
+
+# Objective
+
+The goal of this document is to explore a biological mechanism of IgA recall responses in the respiratory tract. We explore canonical pathways that are well established for systemic immunity, as well as a potential, respiratory tract specific hypothesis - namely that, rather than constitutively secreting antibody, localized IgA plasma cells are inducible. We compare the expected dynamics of recall responses during primary, secondary, and induced responses through ODE models.
+
+# Outline 
+
+We will use the same model to plot the first few days of a primary and secondary IgA response according to the following: 
+
+```{dot}
+digraph {
+  layout = neato          // pins nodes in place so the σm loop can wrap around the bottom
+  splines = true
+  node [shape = box, width = 0.8, height = 0.8, fontsize = 20, fontname = Helvetica]
+  edge [fontname = Helvetica, fontsize = 14]
+
+  // compartments (pos = "x,y!" in inches; ! pins them)
+  N  [label = "N",             pos = "0,4.4!"]
+  E  [label = "E",             pos = "0,2.6!"]
+  EA [label = <E<SUB>A</SUB>>, pos = "0,0.6!"]
+  GA [label = <G<SUB>A</SUB>>, pos = "2.6,2.6!"]
+  MA [label = <M<SUB>A</SUB>>, pos = "4.8,2.6!"]
+  P  [label = "P",             pos = "2.6,0.6!"]
+
+  // outflows (not compartments)
+  node [shape = plaintext, width = 0, height = 0, fontsize = 20]
+  A  [label = "A",      pos = "4.4,0.6!"]
+  Q  [label = "&Phi; or Q", pos = "2.6,-1.0!"]
+
+  // transitions
+  N  -> E  [label = <σ<SUB>n</SUB>>]
+  E  -> GA [label = "Δ"]
+  E  -> EA [label = "Δ"]
+  EA -> GA [label = "γ"]
+  EA -> P  [label = "ρ"]
+  GA -> P  [label = "ρ"]
+  GA:e -> MA:w [label = "m"]   // top arrow
+  MA:w -> GA:e [label = "γ"]   // bottom arrow
+  P  -> A  [label = "α", style = "dashed"]
+  P  -> Q  [label = "d"]
+
+  // σm: loop from M_A down and around to ε_A, using two invisible waypoints
+  w1 [shape = point, width = 0, label = "", pos = "5.6,-0.6!"]
+  w2 [shape = point, width = 0, label = "", pos = "1.0,-1.6!"]
+  MA:s -> w1 [dir = none]
+  w1 -> w2   [dir = none, label = <σ<SUB>m</SUB>>]
+  w2 -> EA:se
+
+  // proliferation self-loops
+  E:n  -> E:w  [label = <r<SUB>ε</SUB>>]
+  EA:n -> EA:w [label = <r<SUB>ε</SUB>>]
+  GA:n -> GA:n [label = <½ r<SUB>ε</SUB>>]
+}
+```
+
+which can be written as the following system of delay differential equations: 
+
+\begin{align}
+\frac{dN}{dt}     &= -\sigma_n N(t) \\[4pt]
+\frac{dE}{dt} &= \sigma_n N(t) + r_E E(t) - 2\Delta\, E(t) \\[4pt]
+\frac{dE_A}{dt} &= \Delta\, E(t-\tau) + r_E E_A(t) + \sigma_m M_A(t) - (\gamma + \rho)\,E_A(t) \\[4pt]
+\frac{dG_A}{dt}   &= \Delta\, E(t-\tau) + \gamma E_A(t) + \gamma M_A(t) + \tfrac{1}{2} r_E G_A(t) - (m + \rho)\, G_A(t) \\[4pt]
+\frac{dM_A}{dt}   &= m G_A(t) - (\gamma + \sigma_m)\, M_A(t) \\[4pt]
+\frac{dP}{dt}     &= \rho\,\big(E_A(t) + G_A(t)\big) -  d\, P(t)
+\end{align}
+
+Where $\tau$ is the fixed time delay due to the time it takes to class switch. Note that this assumes these cells are sort of just "sitting" in transit...they aren't dividing and they haven't yet moved. Is there a better way to track the cells, saying the ones that are tau time away from entering e are still dividing, and there is some size they grow to in that time? will all the progeny be switched? 
+
+Also these rates right now are movements, but 
