@@ -7,6 +7,10 @@ output: html
 
 
 ```{r setup}
+#| echo: false
+#| output: false
+
+# do not include in render
 #install.package("here")
 library(here)
 
@@ -22,12 +26,14 @@ library(tidyverse)
 #install.packages("deSolve")
 library(deSolve)
 
+#install.packages("DiagrammeR")
+library(DiagrammeR)
 #load functions
 #source(here("code", "functions", "functions.R"))
 
 #choose plotting colors
 my_colors = c("darkred", "maroon", "darkblue", "forestgreen", "darkorange", "goldenrod") #choose color range
-num_colors = length(my_colors) #set number of colors needed for plotting
+num_colors = 7 #set number of colors needed for plotting
 my_colors = colorRampPalette(my_colors)(num_colors) #increase number of colors staying in color range
 ```
 
@@ -39,63 +45,507 @@ The goal of this document is to explore a biological mechanism of IgA recall res
 
 We will use the same model to plot the first few days of a primary and secondary IgA response according to the following: 
 
-```{dot}
+```{r}
+#| echo: false
+# Compartment model diagram using DiagrammeR + Graphviz DOT
+# E is drawn as one box split by a dashed diagonal into E_y (young) and E_o (eligible)
+# install.packages(c("DiagrammeR", "DiagrammeRsvg", "rsvg"))  # last two only needed for export
+model_diagram <- grViz('
 digraph {
-  layout = neato          // pins nodes in place so the σm loop can wrap around the bottom
-  splines = true
+  layout = neato          // pins nodes in place so the f_MA arc can wrap around the bottom
+  splines = false        // straight edges; the label nodes inside E stop Graphviz from curving them anyway
   node [shape = box, width = 0.8, height = 0.8, fontsize = 20, fontname = Helvetica]
   edge [fontname = Helvetica, fontsize = 14]
 
   // compartments (pos = "x,y!" in inches; ! pins them)
-  N  [label = "N",             pos = "0,4.4!"]
-  E  [label = "E",             pos = "0,2.6!"]
-  EA [label = <E<SUB>A</SUB>>, pos = "0,0.6!"]
-  GA [label = <G<SUB>A</SUB>>, pos = "2.6,2.6!"]
-  MA [label = <M<SUB>A</SUB>>, pos = "4.8,2.6!"]
-  P  [label = "P",             pos = "2.6,0.6!"]
+  N  [label = "N",                 pos = "0,4.8!"]
+  E  [label = "", width = 1.1, height = 1.1, pos = "0,2.6!"]   // E = E_y + E_o
+  EA [label = <E<SUB>A</SUB>>,     pos = "0,-0.4!"]
+  G  [label = "G",                 pos = "3.4,2.6!"]
+  M  [label = "M",                 pos = "5.8,2.6!"]
+  P  [label = "P",                 pos = "3.4,-0.4!"]
+  A  [label = "A", width = 0.6, height = 0.6, pos = "5.6,-0.4!"]
 
-  // outflows (not compartments)
-  node [shape = plaintext, width = 0, height = 0, fontsize = 20]
-  A  [label = "A",      pos = "4.4,0.6!"]
-  Q  [label = "&Phi; or Q", pos = "2.6,-1.0!"]
+  // dashed diagonal splitting E into E_y (upper left) and E_o (lower right)
+  // corners of E: centre (0, 2.6) +/- 0.55
+  node [shape = point, width = 0, height = 0, label = ""]
+  dBL [pos = "-0.55,2.05!"]
+  dTR [pos = "0.55,3.15!"]
+  dBL -> dTR [dir = none, style = dashed]
 
+  // labels inside E, and the E_y -> E_o transition across the dashed line
+  node [shape = plaintext, width = 0, height = 0, fontsize = 18]
+  Ey [label = <E<SUB>y</SUB>>, pos = "-0.25,2.88!"]
+  Eo [label = <E<SUB>o</SUB>>, pos = "0.27,2.3!"]
+
+  // outflow (not a compartment)
+  Q  [label = "&empty; or Q", fontsize = 20, pos = "3.4,-1.9!"]
+  O  [label = "&empty;", fontsize = 20, pos = "5.6,-1.8!"]
+  
   // transitions
-  N  -> E  [label = <σ<SUB>n</SUB>>]
-  E  -> GA [label = "Δ"]
-  E  -> EA [label = "Δ"]
-  EA -> GA [label = "γ"]
-  EA -> P  [label = "ρ"]
-  GA -> P  [label = "ρ"]
-  GA:e -> MA:w [label = "m"]   // top arrow
-  MA:w -> GA:e [label = "γ"]   // bottom arrow
-  P  -> A  [label = "α", style = "dashed"]
+  N  -> E  [label = "&sigma;"]
+  E  -> G  [label = <f<SUB>EG</SUB>>]          // leaves from the E_o side
+  E  -> EA [label = <f<SUB>EA</SUB>>]          // leaves from the E_o side
+  EA -> G  [label = <f<SUB>AG</SUB>>]
+  EA -> P  [label = <f<SUB>AP</SUB>>]
+  G  -> P  [label = <f<SUB>GP</SUB>>]
+  G  -> M  [label = <f<SUB>GM</SUB>>]
+  M  -> G  [label = <f<SUB>MG</SUB>>]
+  P  -> A  [label = "&alpha;", style = dashed]
   P  -> Q  [label = "d"]
+  A  -> O  [label = <d<SUB>A</SUB>>]
 
-  // σm: loop from M_A down and around to ε_A, using two invisible waypoints
-  w1 [shape = point, width = 0, label = "", pos = "5.6,-0.6!"]
-  w2 [shape = point, width = 0, label = "", pos = "1.0,-1.6!"]
-  MA:s -> w1 [dir = none]
-  w1 -> w2   [dir = none, label = <σ<SUB>m</SUB>>]
-  w2 -> EA:se
+  // f_MA: arc from M down and around to E_A, via two invisible waypoints
+  node [shape = point, width = 0, height = 0, label = ""]
+  w1 [pos = "6.80,0.00!"]
+  w2 [pos = "6.59,-0.92!"]
+  w3 [pos = "5.98,-1.74!"]
+  w4 [pos = "5.05,-2.34!"]
+  w5 [pos = "3.91,-2.66!"]
+  w6 [pos = "2.69,-2.66!"]
+  w7 [pos = "1.55,-2.34!"]
+  w8 [pos = "0.62,-1.74!"]
+  M:e -> w1 [dir = none]
+  w1 -> w2 [dir = none]
+  w2 -> w3 [dir = none]
+  w3 -> w4 [dir = none]
+  w4 -> w5 [dir = none , label = <f<SUB>MA</SUB>>]
+  w5 -> w6 [dir = none]
+  w6 -> w7 [dir = none]
+  w7 -> w8 [dir = none]
+  w8 -> EA:s
 
   // proliferation self-loops
-  E:n  -> E:w  [label = <r<SUB>ε</SUB>>]
-  EA:n -> EA:w [label = <r<SUB>ε</SUB>>]
-  GA:n -> GA:n [label = <½ r<SUB>ε</SUB>>]
+  E:nw -> E:nw                                    // E_y self-loop
+  E:se -> E:se                                    // E_o self-loop
+  lEy [shape = plaintext, fontsize = 14, pos = "-0.75,3.4!",
+       label = <r<SUB>E</SUB>>]
+  lEo [shape = plaintext, fontsize = 14, pos = "1.65,2.3!",
+       label = <r<SUB>E</SUB>(1 &minus; kf<SUB>EG</SUB> &minus; kf<SUB>EA</SUB>)>]
+  EA:n -> EA:w [label = <r<SUB>E</SUB>(1 &minus; kf<SUB>AP</SUB> &minus; kf<SUB>AG</SUB>)>]
+  G:n  -> G:n  [label = <&frac12; r<SUB>E</SUB>(1 &minus; kf<SUB>GP</SUB> &minus; kf<SUB>GM</SUB>)>]
+  M:n  -> M:n  [label = <r<SUB>M</SUB>(1 &minus; kf<SUB>MG</SUB> &minus; kf<SUB>MA</SUB>)>]
+
+  // notes
+  notes [shape = plaintext, fontsize = 13, pos = "3.0,-3.9!", label = <
+    <TABLE BORDER="0" CELLSPACING="1">
+      <TR><TD ALIGN="LEFT">E is split into E<SUB>y</SUB> (recruited less than &tau; ago; cannot switch) and E<SUB>o</SUB> (eligible to switch)</TD></TR>
+      <TR><TD ALIGN="LEFT">&tau; is the lag before switching = 6 rounds of division &divide; 2 divisions per day = 3 days</TD></TR>
+      <TR><TD ALIGN="LEFT">f<SUB>xy</SUB> is the fraction of divisions of population x that produce y; k = daughters that switch (1 or 2)</TD></TR>
+    </TABLE>>]
+}
+')
+
+model_diagram   # shows in the RStudio Viewer
+
+# ---- optional: save to file ----
+# library(DiagrammeRsvg); library(rsvg)
+# svg_txt <- export_svg(model_diagram)
+# rsvg_pdf(charToRaw(svg_txt), "model_diagram.pdf")
+# rsvg_png(charToRaw(svg_txt), "model_diagram.png", width = 2000)
+```
+
+which can be written as the following system of delay differential equations.
+
+
+## Model equations
+
+Cells recruited from the naive pool $N$ enter $E_y$, where they divide but cannot switch.
+After a lag $\tau$, each cohort moves to $E_o$, where a fraction of divisions produce switched cells.
+The flux of cells becoming eligible to switch is
+
+$$
+X(t) = g_\tau\,\sigma N(t-\tau) =
+\begin{cases}
+0 & t < \tau \\[2pt]
+g_\tau\,\sigma N_0\, e^{-\sigma (t-\tau)} & t \ge \tau
+\end{cases}
+$$ {#eq-eligible}
+
+and the model is
+
+$$
+\begin{aligned}
+\frac{dN}{dt}   &= -\sigma N \\[6pt]
+\frac{dE_y}{dt} &= \sigma N + r_E\,E_y - X(t) \\[6pt]
+\frac{dE_o}{dt} &= X(t) + r_E\,(1 - k f_{EG} - k f_{EA})\,E_o \\[6pt]
+\frac{dE_A}{dt} &= k\,r_E f_{EA}\,E_o + r_E\,(1 - k f_{AP} - k f_{AG})\,E_A + k\,r_M f_{MA}\,M \\[6pt]
+\frac{dG}{dt}   &= k\,r_E f_{EG}\,E_o + k\,r_E f_{AG}\,E_A + r_G\,(1 - k f_{GP} - k f_{GM})\,G + k\,r_M f_{MG}\,M \\[6pt]
+\frac{dM}{dt}   &= k\,r_G f_{GM}\,G + r_M\,(1 - k f_{MG} - k f_{MA})\,M \\[6pt]
+\frac{dP}{dt}   &= k\,r_E f_{AP}\,E_A + k\,r_G f_{GP}\,G - d\,P \\[6pt]
+\frac{dA}{dt}   &= \alpha P - d_AP
+\end{aligned}
+$$ {#eq-model}
+
+with $N(0) = N_0$ and all other compartments starting at zero.
+Here $f_{xy}$ is the fraction of divisions of population $x$ that produce population $y$;
+$k$ is the number of daughter cells that switch in such a division (1 or 2);
+$r_E$, $r_G = \tfrac{1}{2} r_E$ and $r_M$ are division rates;
+$g_\tau$ is the expansion of a cohort during the lag ($e^{r_E \tau}$, or $2^6$ for exactly six divisions);
+$d$ is the rate of loss of $P$ to death or quiescence; $d_A$ is the rate of loss of antibodies $A$; and $\alpha$ is the rate of antibody production per $P$ cell.
+Unswitched cells correspond to $E_y + E_o$.
+
+# deSolve model
+
+```{r define-deSolve-model}
+library(deSolve)
+
+bcell.model <- function(t, y, parms)  # B cell recruitment, delayed class switching, and antibody production
+{with(as.list(parms),	# allows the parameter file parms to be as a list
+      {
+        y = pmax(y,0)         # avoid negative values (not ideal but ok)
+
+        # map the state variables
+        N = y[1] # naive cells
+        Ey = y[2] # Young ef response
+        Eo = y[3] # Old ef response
+        EA = y[4] # class-switched EF response
+        G = y[5] # class-switched germinal center response
+        M = y[6] # class-switched memory
+        P = y[7] # class-switched plasma cells
+        A = y[8] # IgA antibodies
+
+        # make empty variables for the derivatives
+        dN = NaN
+        dEy = NaN
+        dEo = NaN
+        dEA = NaN
+        dG = NaN
+        dM = NaN
+        dP = NaN
+        dA = NaN
+
+        #####################################
+        # define time dependent functions   #
+        #####################################
+        # flux of cells from Ey to Eo at time t, i.e the cohort recruited from N at t - tau,
+        # expanded by g_tau while it waited. Zero before tau (no cohort has waited long enough)
+        X = function(t) {if(t < tau) {0}
+          else g_tau*sigma*N0*exp(-sigma*(t - tau))}
+
+        #####################################
+        #	 calculate the derivatives
+        dN = - sigma*N                                                    # recruitment out of the naive pool
+        dEy = sigma*N + r_E*Ey - X(t)                                    # young E: recruited, dividing, cannot switch yet
+        dEo = X(t) + r_E*(1 - k*f_EG - k*f_EA)*Eo                        # old E: eligible to switch
+        dEA = k*r_E*f_EA*Eo + r_E*(1 - k*f_AP - k*f_AG)*EA + k*r_M*f_MA*M
+        dG = k*r_E*f_EG*Eo + k*r_E*f_AG*EA + r_G*(1 - k*f_GP - k*f_GM)*G + k*r_M*f_MG*M
+        dM = k*r_G*f_GM*G + r_M*(1 - k*f_MG - k*f_MA)*M
+        dP = k*r_E*f_AP*EA + k*r_G*f_GP*G - d*P                          # plasma cells: produced by division, lost at rate d
+        dA = alpha*P - d_A*A                                             # antibody production and decay
+
+        # output the derivatives
+        dy=c(dN, dEy, dEo, dEA, dG, dM, dP, dA) #vector of derivatives
+
+        return(list(dy)) #lists vector and returns
+      }
+  )
+}
+
+```
+
+```{r define-parameters}
+# define parms 
+ # recruitment
+  tau = 3 # lag before E can switch, days (6 divisions / 2 divisions per day = 3)
+  sigma = log(100)/tau # recruitment rate out of the naive pool per day - we want the naive pool to be down to 100th of its size by time tau
+  N0 = 1 # initial naive pool size (must match N in init_cond)
+  # proliferation
+  r_E = log(2)/0.5 # division rate of E and EA per day, doubling time is 1/2 day
+  r_G = r_E/2 # division rate of G per day
+  r_M = r_E # division rate of M per day
+  # class-switching lag
+  g_tau = exp(r_E*tau) # expansion of a cohort during the lag; must match Ey's growth (r_E), so keep it exp(r_E*tau)
+  k = 2 # daughter cells that switch per switching division (1 (1 stays and 1 switches) or 2 (daughter cells switch together))
+  # fractions of divisions producing the next type
+  f_EG = 1/3 # E -> G
+  f_EA = 1/3 # E -> EA
+  f_AG = 1/3 # EA -> G
+  f_AP = 1/3 # EA -> P
+  f_GP = 1/3 # G -> P
+  f_GM = 1/3 # G -> M
+  f_MG = 1/3 # M -> G
+  f_MA = 1/3 # M -> EA
+  # plasma cells and antibody
+  d = log(2)/90 # loss rate of P (death or quiescence) per day, 90 day half life
+  alpha = 10 # antibody production rate per P cell per day, lots
+  d_A = log(2)/7 # antibody decay rate per day, 7 day half life
+  # simulation timing 
+  Tmax = 20 # maximum timeframe for simulation
+  points_per_day = 24 # number of points to integrate per day
+
+# As list
+params = list(
+  # recruitment
+  sigma = sigma, # recruitment rate out of the naive pool per day
+  N0 = N0, # initial naive pool size (must match N in init_cond)
+  # proliferation
+  r_E = r_E, # division rate of E and EA per day
+  r_G = r_G, # division rate of G per day
+  r_M = r_M, # division rate of M per day
+  # class-switching lag
+  tau = tau, # lag before E can switch, days (6 divisions / 2 per day = 3)
+  g_tau = exp(r_E*tau), # expansion of a cohort during the lag; must match Ey's growth (r_E), so keep it exp(r_E*tau)
+  k = k, # daughter cells that switch per switching division (1 or 2)
+  # fractions of divisions producing the next type
+  f_EG = f_EG, # E -> G
+  f_EA = f_EA, # E -> EA
+  f_AG = f_AG, # EA -> G
+  f_AP = f_AP, # EA -> P
+  f_GP = f_GP, # G -> P
+  f_GM = f_GM, # G -> M
+  f_MG = f_MG, # M -> G
+  f_MA = f_MA, # M -> EA
+  # plasma cells and antibody
+  d = d, # loss rate of P (death or quiescence) per day
+  alpha = alpha, # antibody production rate per P cell per day
+  d_A = d_A # antibody decay rate per day
+)
+
+############ initial conditions
+init_cond = c("N" = N0, "Ey" = 0, "Eo" = 0, "EA" = 0, "G" = 0, "M" = 0, "P" = 0, "A" = 0)
+
+############ solve
+# include tau in times so the switch-on at t = tau isn't stepped over
+Tmax = Tmax
+points_per_day = points_per_day
+# solve
+out = as.data.frame(ode(y = init_cond, times = seq(0, Tmax, length.out = Tmax*points_per_day), func = bcell.model, parms = params,
+                        rtol = 1e-10, atol = 1e-8))   # tight tolerances: Ey grows exponentially, so solver error does too
+
+
+
+```
+
+```{r plot-response}
+# long form ode
+out_long = out %>% pivot_longer(
+  cols = !c(time),
+  names_to = "population",
+  values_to = "number"
+)
+
+# ggplot
+plot_cells = ggplot() +
+  geom_point(data = out_long %>% filter(population != "A", number > 0), aes(x = time, y = log10(number), group = factor(population), col = factor(population))) + #plots each population seperately over time
+  geom_line(data =  out_long %>% filter(population != "A", number > 0), aes(x = time, y = log10(number), group = factor(population), col = factor(population))) + #plots each population seperately over time
+  coord_cartesian(ylim = c(-5, 6)) +   # set once you see the range
+  labs(x = "days", y = bquote("log"[10] ~ "number"), title = "B cell populations") +
+  theme_bw() + #removes grey background and changes aesthetics
+  scale_color_manual(values = my_colors) #changes colors to defined vector
+
+# print
+print(plot_cells)
+
+```
+
+We really don't care about the late dynamics - notice how we don't shut off responses, etc... - we just care about what happens early during recruitment! So we can assume no EF response, that naive cells are at the same amount, and that memory cells have expanded and are x-fold greater in number than naive cells. 
+
+In the following section, we compare the generation of antibodies in a naive response ($M_0 = 0$), a secondary response recalling from $M_0 > 0$, and a third response that includes an inducible plasma cell $Q$ population ($M_0 > 0$, $Q_0 > 0$, and $Q -> P$.)
+
+# Inducible response
+
+In the inducible model, plasma cells do not secrete antibody constitutively.
+Plasma cells $P$ become quiescent ($Q$) at rate $q$, and quiescent cells are re-induced into antibody-secreting plasma cells at rate $p$.
+Quiescent cells secrete no antibody.
+
+```{r inducible-diagram}
+#| echo: false
+# Inducible-response diagram: as above, plus a quiescent plasma cell compartment Q
+model_diagram_inducible <- grViz('
+digraph {
+  layout = neato          // pins nodes in place so the f_MA arc can wrap around the bottom
+  splines = false        // straight edges; the label nodes inside E stop Graphviz from curving them anyway
+  node [shape = box, width = 0.8, height = 0.8, fontsize = 20, fontname = Helvetica]
+  edge [fontname = Helvetica, fontsize = 14]
+
+  // compartments (pos = "x,y!" in inches; ! pins them)
+  N  [label = "N",                 pos = "0,4.8!"]
+  E  [label = "", width = 1.1, height = 1.1, pos = "0,2.6!"]   // E = E_y + E_o
+  EA [label = <E<SUB>A</SUB>>,     pos = "0,-0.4!"]
+  G  [label = "G",                 pos = "3.4,2.6!"]
+  M  [label = "M",                 pos = "5.8,2.6!"]
+  P  [label = <<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0"><TR><TD PORT="l" WIDTH="19" HEIGHT="56"></TD><TD WIDTH="18">P</TD><TD PORT="r" WIDTH="19"></TD></TR></TABLE>>, fixedsize = true, pos = "3.4,-0.4!"]   // table label gives P left/right attachment points
+  A  [label = "A", width = 0.6, height = 0.6, pos = "5.6,-0.4!"]
+  Q  [label = <<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0"><TR><TD PORT="l" WIDTH="19" HEIGHT="56"></TD><TD WIDTH="18">Q</TD><TD PORT="r" WIDTH="19"></TD></TR></TABLE>>, fixedsize = true, pos = "3.4,-2.1!"]   // quiescent (inducible) plasma cells
+
+  // dashed diagonal splitting E into E_y (upper left) and E_o (lower right)
+  // corners of E: centre (0, 2.6) +/- 0.55
+  node [shape = point, width = 0, height = 0, label = ""]
+  dBL [pos = "-0.55,2.05!"]
+  dTR [pos = "0.55,3.15!"]
+  dBL -> dTR [dir = none, style = dashed]
+
+  // labels inside E, and the E_y -> E_o transition across the dashed line
+  node [shape = plaintext, width = 0, height = 0, fontsize = 18]
+  Ey [label = <E<SUB>y</SUB>>, pos = "-0.25,2.88!"]
+  Eo [label = <E<SUB>o</SUB>>, pos = "0.27,2.3!"]
+
+  // outflow (not a compartment)
+  O  [label = "&empty;", fontsize = 20, pos = "5.6,-1.8!"]
+  
+  // transitions
+  N  -> E  [label = "&sigma;"]
+  E  -> G  [label = <f<SUB>EG</SUB>>]          // leaves from the E_o side
+  E  -> EA [label = <f<SUB>EA</SUB>>]          // leaves from the E_o side
+  EA -> G  [label = <f<SUB>AG</SUB>>]
+  EA -> P  [label = <f<SUB>AP</SUB>>]
+  G  -> P  [label = <f<SUB>GP</SUB>>]
+  G  -> M  [label = <f<SUB>GM</SUB>>]
+  M  -> G  [label = <f<SUB>MG</SUB>>]
+  P  -> A  [label = "&alpha;", style = dashed]
+  P:l:s -> Q:l:n [label = "q"]   // left arrow: P becomes quiescent
+  Q:r:n -> P:r:s [label = "p"]   // right arrow: Q re-induced
+  A  -> O  [label = <d<SUB>A</SUB>>]
+
+  // f_MA: arc from M down and around to E_A, via two invisible waypoints
+  node [shape = point, width = 0, height = 0, label = ""]
+  w1 [pos = "6.80,-0.30!"]
+  w2 [pos = "6.59,-1.33!"]
+  w3 [pos = "5.98,-2.23!"]
+  w4 [pos = "5.05,-2.90!"]
+  w5 [pos = "3.91,-3.25!"]
+  w6 [pos = "2.69,-3.25!"]
+  w7 [pos = "1.55,-2.90!"]
+  w8 [pos = "0.62,-2.23!"]
+  M:e -> w1 [dir = none]
+  w1 -> w2 [dir = none]
+  w2 -> w3 [dir = none]
+  w3 -> w4 [dir = none]
+  w4 -> w5 [dir = none , label = <f<SUB>MA</SUB>>]
+  w5 -> w6 [dir = none]
+  w6 -> w7 [dir = none]
+  w7 -> w8 [dir = none]
+  w8 -> EA:s
+
+  // proliferation self-loops
+  E:nw -> E:nw                                    // E_y self-loop
+  E:se -> E:se                                    // E_o self-loop
+  lEy [shape = plaintext, fontsize = 14, pos = "-0.75,3.4!",
+       label = <r<SUB>E</SUB>>]
+  lEo [shape = plaintext, fontsize = 14, pos = "1.65,2.3!",
+       label = <r<SUB>E</SUB>(1 &minus; kf<SUB>EG</SUB> &minus; kf<SUB>EA</SUB>)>]
+  EA:n -> EA:w [label = <r<SUB>E</SUB>(1 &minus; kf<SUB>AP</SUB> &minus; kf<SUB>AG</SUB>)>]
+  G:n  -> G:n  [label = <&frac12; r<SUB>E</SUB>(1 &minus; kf<SUB>GP</SUB> &minus; kf<SUB>GM</SUB>)>]
+  M:n  -> M:n  [label = <r<SUB>M</SUB>(1 &minus; kf<SUB>MG</SUB> &minus; kf<SUB>MA</SUB>)>]
+
+  // notes
+  notes [shape = plaintext, fontsize = 13, pos = "3.0,-4.4!", label = <
+    <TABLE BORDER="0" CELLSPACING="1">
+      <TR><TD ALIGN="LEFT">E is split into E<SUB>y</SUB> (recruited less than &tau; ago; cannot switch) and E<SUB>o</SUB> (eligible to switch)</TD></TR>
+      <TR><TD ALIGN="LEFT">&tau; is the lag before switching = 6 rounds of division &divide; 2 divisions per day = 3 days</TD></TR>
+      <TR><TD ALIGN="LEFT">f<SUB>xy</SUB> is the fraction of divisions of population x that produce y; k = daughters that switch (1 or 2)</TD></TR>
+      <TR><TD ALIGN="LEFT">Q are quiescent plasma cells that secrete no antibody; P become quiescent at rate q and are re-induced at rate p</TD></TR>
+    </TABLE>>]
+}
+')
+
+model_diagram_inducible
+```
+
+The model is the same as @eq-model except for the plasma cell equations:
+
+$$
+\begin{aligned}
+\frac{dN}{dt}   &= -\sigma N \\[6pt]
+\frac{dE_y}{dt} &= \sigma N + r_E\,E_y - X(t) \\[6pt]
+\frac{dE_o}{dt} &= X(t) + r_E\,(1 - k f_{EG} - k f_{EA})\,E_o \\[6pt]
+\frac{dE_A}{dt} &= k\,r_E f_{EA}\,E_o + r_E\,(1 - k f_{AP} - k f_{AG})\,E_A + k\,r_M f_{MA}\,M \\[6pt]
+\frac{dG}{dt}   &= k\,r_E f_{EG}\,E_o + k\,r_E f_{AG}\,E_A + r_G\,(1 - k f_{GP} - k f_{GM})\,G + k\,r_M f_{MG}\,M \\[6pt]
+\frac{dM}{dt}   &= k\,r_G f_{GM}\,G + r_M\,(1 - k f_{MG} - k f_{MA})\,M \\[6pt]
+\frac{dP}{dt}   &= k\,r_E f_{AP}\,E_A + k\,r_G f_{GP}\,G - q\,P + p\,Q \\[6pt]
+\frac{dQ}{dt}   &= q\,P - p\,Q \\[6pt]
+\frac{dA}{dt}   &= \alpha P - d_A A
+\end{aligned}
+$$ {#eq-model-inducible}
+
+with $X(t)$ as in @eq-eligible, $N(0) = N_0$ and all other compartments starting at zero.
+Here $q$ is the rate at which plasma cells become quiescent and $p$ is the rate at which quiescent cells are re-induced; both are constant.
+Plasma cells do not die in this model; they leave $P$ only by becoming quiescent.
+
+## deSolve model
+
+```{r define-deSolve-model-inducible}
+bcell.inducible.model <- function(t, y, parms)  # as bcell.model, plus quiescent plasma cells Q
+{with(as.list(parms),	# allows the parameter file parms to be as a list
+      {
+        y = pmax(y,0)         # avoid negative values (not ideal but ok)
+
+        # map the state variables
+        N = y[1] # naive cells
+        Ey = y[2] # Young ef response
+        Eo = y[3] # Old ef response
+        EA = y[4] # class-switched EF response
+        G = y[5] # class-switched germinal center response
+        M = y[6] # class-switched memory
+        P = y[7] # class-switched plasma cells (secreting)
+        Q = y[8] # quiescent plasma cells (not secreting)
+        A = y[9] # IgA antibodies
+
+        # make empty variables for the derivatives
+        dN = NaN
+        dEy = NaN
+        dEo = NaN
+        dEA = NaN
+        dG = NaN
+        dM = NaN
+        dP = NaN
+        dQ = NaN
+        dA = NaN
+
+        #####################################
+        # define time dependent functions   #
+        #####################################
+        # flux of cells from Ey to Eo at time t, i.e the cohort recruited from N at t - tau,
+        # expanded by g_tau while it waited. Zero before tau (no cohort has waited long enough)
+        X = function(t) {if(t < tau) {0}
+          else g_tau*sigma*N0*exp(-sigma*(t - tau))}
+
+        #####################################
+        #	 calculate the derivatives
+        dN = - sigma*N                                                    # recruitment out of the naive pool
+        dEy = sigma*N + r_E*Ey - X(t)                                    # young E: recruited, dividing, cannot switch yet
+        dEo = X(t) + r_E*(1 - k*f_EG - k*f_EA)*Eo                        # old E: eligible to switch
+        dEA = k*r_E*f_EA*Eo + r_E*(1 - k*f_AP - k*f_AG)*EA + k*r_M*f_MA*M
+        dG = k*r_E*f_EG*Eo + k*r_E*f_AG*EA + r_G*(1 - k*f_GP - k*f_GM)*G + k*r_M*f_MG*M
+        dM = k*r_G*f_GM*G + r_M*(1 - k*f_MG - k*f_MA)*M
+        dP = k*r_E*f_AP*EA + k*r_G*f_GP*G - q*P + p*Q                   # plasma cells: produced, go quiescent, re-induced (no death)
+        dQ = q*P - p*Q                                                   # quiescent plasma cells
+        dA = alpha*P - d_A*A                                             # antibody production (P only) and decay
+
+        # output the derivatives
+        dy=c(dN, dEy, dEo, dEA, dG, dM, dP, dQ, dA) #vector of derivatives
+
+        return(list(dy)) #lists vector and returns
+      }
+  )
 }
 ```
 
-which can be written as the following system of delay differential equations: 
+```{r define-parameters-inducible}
+# same parameters as the primary response, plus quiescence and re-induction
+q = d # rate P become quiescent per day (same as death rate from prior model)
+p = log(10)/1 # rate Q are re-induced into P per day - 9/10th per day
 
-\begin{align}
-\frac{dN}{dt}     &= -\sigma_n N(t) \\[4pt]
-\frac{dE}{dt} &= \sigma_n N(t) + r_E E(t) - 2\Delta\, E(t) \\[4pt]
-\frac{dE_A}{dt} &= \Delta\, E(t-\tau) + r_E E_A(t) + \sigma_m M_A(t) - (\gamma + \rho)\,E_A(t) \\[4pt]
-\frac{dG_A}{dt}   &= \Delta\, E(t-\tau) + \gamma E_A(t) + \gamma M_A(t) + \tfrac{1}{2} r_E G_A(t) - (m + \rho)\, G_A(t) \\[4pt]
-\frac{dM_A}{dt}   &= m G_A(t) - (\gamma + \sigma_m)\, M_A(t) \\[4pt]
-\frac{dP}{dt}     &= \rho\,\big(E_A(t) + G_A(t)\big) -  d\, P(t)
-\end{align}
+params_inducible = c(params, list(
+  q = d, # rate P become quiescent per day
+  p = p  # rate Q are re-induced into P per day
+))
+```
 
-Where $\tau$ is the fixed time delay due to the time it takes to class switch. Note that this assumes these cells are sort of just "sitting" in transit...they aren't dividing and they haven't yet moved. Is there a better way to track the cells, saying the ones that are tau time away from entering e are still dividing, and there is some size they grow to in that time? will all the progeny be switched? 
+# Comparing models
 
-Also these rates right now are movements, but 
+We want to compare the rate of increase in antibody during a primary response, a secondary response, and a secondary response if plasma cells are inducible. 
+
+We will use the `bcell.model`, wherein plasma cells die, to simulate a primary and sceondary response. The only difference will be the number of memory cells: $M_0 = 0$ for the primary response, and $M_0 = N_0*m_{fold}$, where $m_{fold}$ is the factor by which memory dwarfs naive cells at the start of a secondary response. 
+
+We will use `bcell.inducible.model` to simulate a secondary response with plasma cells induced, starting with the same frequency of memory cells $M_0 = N_0*m$ as the secondary response, and $Q_0 = M_0*q_{fold}$, where $q_fold$ is the fold difference between $M_0$ and $Q_0$ at the start of the secondary response. 
+
+I will simulate the first 3 days, after which clonal expansion is expected to dominate responses. 
+
+```{r defining-comparison-parms}
+# differences in initial conditions 
+m_fold = 10
+q_fold = 1/3 
+
+```
