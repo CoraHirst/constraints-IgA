@@ -247,7 +247,7 @@ bcell.model <- function(t, y, parms)  # B cell recruitment, delayed class switch
 ```{r define-parameters}
 # define parms 
  # recruitment
-  tau = 3 # lag before E can switch, days (6 divisions / 2 divisions per day = 3)
+  tau = 2 # lag before E can switch, days (4 divisions / 2 divisions per day = 2)
   sigma = log(100)/tau # recruitment rate out of the naive pool per day - we want the naive pool to be down to 100th of its size by time tau
   N0 = 1 # initial naive pool size (must match N in init_cond)
   # proliferation
@@ -541,11 +541,66 @@ We will use the `bcell.model`, wherein plasma cells die, to simulate a primary a
 
 We will use `bcell.inducible.model` to simulate a secondary response with plasma cells induced, starting with the same frequency of memory cells $M_0 = N_0*m$ as the secondary response, and $Q_0 = M_0*q_{fold}$, where $q_fold$ is the fold difference between $M_0$ and $Q_0$ at the start of the secondary response. 
 
+
 I will simulate the first 3 days, after which clonal expansion is expected to dominate responses. 
 
 ```{r defining-comparison-parms}
 # differences in initial conditions 
 m_fold = 10
 q_fold = 1/3 
+
+```
+
+```{r run-comparison}
+# simulate the first 3 days of each response
+Tmax_compare = 3
+times_compare = seq(0, Tmax_compare, by = 1/points_per_day)   # steps of exactly 1/points_per_day
+
+# starting numbers
+M0 = N0*m_fold   # memory cells at the start of a secondary response
+Q0 = M0*q_fold   # quiescent plasma cells at the start of the inducible response
+
+############ primary response: naive cells only, plasma cells die
+init_primary = c("N" = N0, "Ey" = 0, "Eo" = 0, "EA" = 0, "G" = 0, "M" = 0, "P" = 0, "A" = 0)
+out_primary = as.data.frame(ode(y = init_primary, times = times_compare, func = bcell.model, parms = params,
+                                rtol = 1e-10, atol = 1e-8))
+
+############ secondary response: naive cells plus memory, plasma cells die
+init_secondary = c("N" = N0, "Ey" = 0, "Eo" = 0, "EA" = 0, "G" = 0, "M" = M0, "P" = 0, "A" = 0)
+out_secondary = as.data.frame(ode(y = init_secondary, times = times_compare, func = bcell.model, parms = params,
+                                  rtol = 1e-10, atol = 1e-8))
+
+############ inducible response: naive cells plus memory plus quiescent plasma cells
+init_inducible = c("N" = N0, "Ey" = 0, "Eo" = 0, "EA" = 0, "G" = 0, "M" = M0, "P" = 0, "Q" = Q0, "A" = 0)
+out_inducible = as.data.frame(ode(y = init_inducible, times = times_compare, func = bcell.inducible.model, parms = params_inducible,
+                                  rtol = 1e-10, atol = 1e-8))
+
+############ antibody dynamics in long form
+antibody_long = bind_rows(
+  out_primary   %>% select(time, number = A) %>% mutate(population = "primary"),
+  out_secondary %>% select(time, number = A) %>% mutate(population = "secondary"),
+  out_inducible %>% select(time, number = A) %>% mutate(population = "inducible")
+) %>%
+  mutate(population = factor(population, levels = c("primary", "secondary", "inducible"))) %>%   # fixes legend order
+  select(time, population, number)
+```
+
+```{r plot-comparison}
+
+# colors for the three models
+compare_colors = c(primary = "darkred", secondary = "darkblue", inducible = "darkorange")
+
+# ggplot
+plot_compare = ggplot() +
+  geom_point(data = antibody_long, aes(x = time, y = number, group = population, col = population)) + #plots each model seperately over time
+  geom_line(data = antibody_long, aes(x = time, y = number, group = population, col = population)) + #plots each model seperately over time
+  labs(x = "days", y = "antibody (A)", col = "response", title = "antibody in primary, secondary and inducible responses") +
+  theme_bw() + #removes grey background and changes aesthetics
+  scale_color_manual(values = compare_colors) #changes colors to defined vector
+
+# print
+print(plot_compare)
+```
+
 
 ```
