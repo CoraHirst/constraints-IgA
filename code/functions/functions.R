@@ -1,75 +1,11 @@
-############ Competition Model Popualtions ###########
 
-#####################################################
-# Antibody concentrations in the lumen #
-#####################################################
-#define MM function
-MM_function = function(Vmax, KM, M_s, M_ns) {(Vmax*M_s)/(KM+M_ns+M_s)}
 
-# Antibody concentrations in the respiratory mucosa #
-primary_response.model <- function(t, y, parms)  # Single partial immune class (RPS)                       
-{with(as.list(parms),	# allows the parameter file parms to be as a list
-      {  
-        y = pmax(y,0)         # avoid negative values (not ideal but ok)
-        
-        # map the state variables
-        Ms = y[1]         # Antibodies in mucosa
-        
-        # make empty variables for the derivatives
-        dMs = 0      # change in specific Ab in the mucosa
-        
-        #####################################
-        # define time dependent functions   #
-        #####################################
-        r = function(t) {if(t <= tp) {r0 - alpha*t}
-          else 0} #define time-varying r(t) - increase that slows and is then dominated by decay rate
-        #####################################
-        ## calculate the derivatives
-        # cell populations
-        dMs = r(t)*Ms - d_mu*Ms # specific Ab production and decay
-        
-        # output the derivatives
-        dy=c(dMs) #vector of derivatives 
-        
-        return(list(dy)) #lists vector and returns
-      }
-) 
-} 
-
-# nonspecific antibodies dynamics
-equilibrium_ns.model <- function(t, y, parms)  # Single partial immune class (RPS)                       
-{with(as.list(parms),	# allows the parameter file parms to be as a list
-      {  
-        y = pmax(y,0)         # avoid negative values (not ideal but ok)
-        
-        # map the state variables
-        Mns = y[1]         # Antibodies in mucosa
-        Rns = y[2]
-        Lns = y[3] 
-        
-        # make empty variables for the derivatives
-        dMns = 0      # change in specific Ab in the mucosa
-        dRns = 0 
-        dLns = 0
-        
-        ################## Time varying var ############
-        Re = RT - Rns
-        #####################################
-        ## calculate the derivatives
-        # cell populations
-        dMns = c - k1*Re*Mns - d_mu*Mns  # specific Ab production and decay
-        dRns = k1*Re*Mns - k2*Rns
-        dLns = k2*Rns - d_L*Lns
-        # output the derivatives
-        dy=c(dMns, dRns, dLns) #vector of derivatives 
-        
-        return(list(dy)) #lists vector and returns
-      }
-) 
-} 
+######## Competition functions ###################################
+# michaelis mentin
+MM_function = function(M_s, M_ns) {(Vmax*M_s)/(KM+M_ns+M_s)}
 
 # michaelis menten kinetics - desolve ode model
-IgA_competition.model <- function(t, y, parms)  # Single partial immune class (RPS)                       
+simplified_competition.model <- function(t, y, parms)  # Single partial immune class (RPS)                       
 {with(as.list(parms),	# allows the parameter file parms to be as a list
       {  
         y = pmax(y,0)         # avoid negative values (not ideal but ok)
@@ -94,7 +30,7 @@ IgA_competition.model <- function(t, y, parms)  # Single partial immune class (R
         # define time dependent functions   #
         #####################################
         # exponential growth rate of Ms at time t
-        r = function(t) {if(t <= tp) {r0 - alpha*t}
+        r = function(t) {if(t < tp) {r0 - alpha*t}
           else 0} #define time-varying r(t) - increase that slows and is then dominated by decay rate
         
         # calculate Re at time t
@@ -102,8 +38,8 @@ IgA_competition.model <- function(t, y, parms)  # Single partial immune class (R
         
         #####################################
         #	 calculate the derivatives
-        dMs = r(t)*Ms - k1*Ms*Re - d_mu*Ms  # specific Ab production and decay
-        dMns = c - k1*Re*Mns - d_mu*Mns 
+        dMs = r(t)*Ms - d_mu*Ms  # specific Ab production and decay
+        dMns = 0 
         dRs = k1*Ms*Re - k2*Rs
         dRns = k1*Re*Mns - k2*Rns
         dLs = k2*Rs - d_L*Ls
@@ -114,58 +50,117 @@ IgA_competition.model <- function(t, y, parms)  # Single partial immune class (R
         
         return(list(dy)) #lists vector and returns
       }
-  ) 
+) 
 } 
 
+################
 
-
-############ Recall Responses Model Populations ###########
-
-#####################################################
-# Antibody concentrations in the respiratory mucosa #
-secondary_response.model <- function(t, y, parms)  # Single partial immune class (RPS)                       
+##################### B cell response models ################################################################
+# B cell response with memory cell compartment
+bcell.model <- function(t, y, parms)  # B cell recruitment, delayed class switching, and antibody production
 {with(as.list(parms),	# allows the parameter file parms to be as a list
-      {  
+      {
         y = pmax(y,0)         # avoid negative values (not ideal but ok)
         
         # map the state variables
-        B = y[1]         # B cells 
-        P_s = y[2]       # Antibody secreting cells (specific)
-        P_q = y[3]       # quiescent antibody secreting cells (specific)
-        M_s = y[4]       # specific Ab in mucosa
-        L_s = y[5]       # specific Ab in lumen
-        
+        N = y[1] # naive cells
+        Ey = y[2] # Young ef response
+        Eo = y[3] # Old ef response
+        EA = y[4] # class-switched EF response
+        G = y[5] # class-switched germinal center response
+        M = y[6] # class-switched memory
+        P = y[7] # class-switched plasma cells
+        A = y[8] # IgA antibodies
         
         # make empty variables for the derivatives
-        dB = 0      # change in specific Ab in the lumen
-        dP_s = 0    # change in specific ASCs
-        dP_q = 0    # change in quiescent ASCs
-        dM_s = 0    # change in specific antibodies in mucosa
-        dL_s = 0    # change in specific antibodies in the lumen
+        dN = NaN
+        dEy = NaN
+        dEo = NaN
+        dEA = NaN
+        dG = NaN
+        dM = NaN
+        dP = NaN
+        dA = NaN
         
         #####################################
-        # define V function 
-        V.function = function(t_infection, t) {
-          if(t>=min(t_infection) & t <= max(t_infection)){
-            V = 1}
-          else(V = 0)
-        return(V)}
-        # set V
-        V = V.function(t_infection, t)
+        # define time dependent functions   #
         #####################################
-        ## calculate the derivatives
-        # cell populations
-        dB = r_b*(1-diff_frac)*B*V - diff_frac*B*V -d_B*B #B cells (memory and naive together)
-        dP_s = diff_frac*B*V - quiessence_k*P_s - d_mu*P_s + induction_k*P_q*V # specific ASCs
-        dP_q = quiessence_k*P_s - induction_k*P_q*V - d_q*P_q # quiescent sepecific ASCs
-        # Specific antibodies        
-        dM_s = rho*P_s - (Vmax/(K + M_s + M_ns(c = c, d = d_mu)))*M_s - d_Ab*M_s #mucosal
-        dL_s = (Vmax/(K + M_s + M_ns(c = c, d = d_mu)))*M_s - d_l*L_s #lumenal
+        # flux of cells from Ey to Eo at time t, i.e the cohort recruited from N at t - tau,
+        # expanded by g_tau while it waited. Zero before tau (no cohort has waited long enough)
+        X = function(t) {if(t < tau) {0}
+          else g_tau*sigma*N0*exp(-sigma*(t - tau))}
+        
+        #####################################
+        #	 calculate the derivatives
+        dN = - sigma*N                                                    # recruitment out of the naive pool
+        dEy = sigma*N + r_E*Ey - X(t)                                    # young E: recruited, dividing, cannot switch yet
+        dEo = X(t) + r_E*(1 - k*f_EG - k*f_EA)*Eo                        # old E: eligible to switch
+        dEA = k*r_E*f_EA*Eo + r_E*(1 - k*f_AP - k*f_AG)*EA + k*r_M*f_MA*M
+        dG = k*r_E*f_EG*Eo + k*r_E*f_AG*EA + r_G*(1 - k*f_GP - k*f_GM)*G + k*r_M*f_MG*M
+        dM = k*r_G*f_GM*G + r_M*(1 - k*f_MG - k*f_MA)*M
+        dP = k*r_E*f_AP*EA + k*r_G*f_GP*G - d*P                          # plasma cells: produced by division, lost at rate d
+        dA = alpha*P - d_A*A                                             # antibody production and decay
         
         # output the derivatives
-        dy=c(dB, dP_s, dP_q, dM_s, dL_s) #vector of derivatives 
+        dy=c(dN, dEy, dEo, dEA, dG, dM, dP, dA) #vector of derivatives
         
         return(list(dy)) #lists vector and returns
       }
-  ) 
-} 
+  )
+}
+
+# model including quiescent plasma cell compartment, Q
+bcell.inducible.model <- function(t, y, parms)  # as bcell.model, plus quiescent plasma cells Q
+{with(as.list(parms),	# allows the parameter file parms to be as a list
+      {
+        y = pmax(y,0)         # avoid negative values (not ideal but ok)
+        
+        # map the state variables
+        N = y[1] # naive cells
+        Ey = y[2] # Young ef response
+        Eo = y[3] # Old ef response
+        EA = y[4] # class-switched EF response
+        G = y[5] # class-switched germinal center response
+        M = y[6] # class-switched memory
+        P = y[7] # class-switched plasma cells (secreting)
+        Q = y[8] # quiescent plasma cells (not secreting)
+        A = y[9] # IgA antibodies
+        
+        # make empty variables for the derivatives
+        dN = NaN
+        dEy = NaN
+        dEo = NaN
+        dEA = NaN
+        dG = NaN
+        dM = NaN
+        dP = NaN
+        dQ = NaN
+        dA = NaN
+        
+        #####################################
+        # define time dependent functions   #
+        #####################################
+        # flux of cells from Ey to Eo at time t, i.e the cohort recruited from N at t - tau,
+        # expanded by g_tau while it waited. Zero before tau (no cohort has waited long enough)
+        X = function(t) {if(t < tau) {0}
+          else g_tau*sigma*N0*exp(-sigma*(t - tau))}
+        
+        #####################################
+        #	 calculate the derivatives
+        dN = - sigma*N                                                    # recruitment out of the naive pool
+        dEy = sigma*N + r_E*Ey - X(t)                                    # young E: recruited, dividing, cannot switch yet
+        dEo = X(t) + r_E*(1 - k*f_EG - k*f_EA)*Eo                        # old E: eligible to switch
+        dEA = k*r_E*f_EA*Eo + r_E*(1 - k*f_AP - k*f_AG)*EA + k*r_M*f_MA*M
+        dG = k*r_E*f_EG*Eo + k*r_E*f_AG*EA + r_G*(1 - k*f_GP - k*f_GM)*G + k*r_M*f_MG*M
+        dM = k*r_G*f_GM*G + r_M*(1 - k*f_MG - k*f_MA)*M
+        dP = k*r_E*f_AP*EA + k*r_G*f_GP*G - q*P + p*Q                   # plasma cells: produced, go quiescent, re-induced (no death)
+        dQ = q*P - p*Q                                                   # quiescent plasma cells
+        dA = alpha*P - d_A*A                                             # antibody production (P only) and decay
+        
+        # output the derivatives
+        dy=c(dN, dEy, dEo, dEA, dG, dM, dP, dQ, dA) #vector of derivatives
+        
+        return(list(dy)) #lists vector and returns
+      }
+  )
+}

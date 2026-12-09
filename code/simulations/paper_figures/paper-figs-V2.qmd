@@ -21,8 +21,7 @@ library(tidyverse)
 library(deSolve)
 
 #load functions
-MM_function = function(M_s, M_ns) {(Vmax*M_s)/(KM+M_ns+M_s)}
-
+source(here("code", "functions", "functions.R"))
 
 #choose plotting colors
 my_colors = c("#6F1069", "maroon", "orangered3", "goldenrod", "forestgreen", "darkorange", "goldenrod") #choose color range
@@ -277,57 +276,6 @@ ggsave(plot, file = file)
 We can also plot the corresponding dynamics in the lumen, following the ODE system described in `code/simulatiuons/1_primary_responses_Outline`. The deSolve function can be found in `code/functions/functions.r`.
 
 ```{r calculate-lumen-dynamics}
-########### michaelis menten kinetics - desolve ode model
-simplified_competition.model <- function(t, y, parms)  # Single partial immune class (RPS)                       
-{with(as.list(parms),	# allows the parameter file parms to be as a list
-      {  
-        y = pmax(y,0)         # avoid negative values (not ideal but ok)
-        
-        # map the state variables
-        Ms = y[1]
-        Mns = y[2]
-        Rs = y[3]
-        Rns = y[4]
-        Ls = y[5]
-        Lns = y[6]
-        
-        # make empty variables for the derivatives
-        dMs = NaN
-        dMns = NaN
-        dRs = NaN
-        dRns = NaN
-        dLs = NaN
-        dLns = NaN
-        
-        #####################################
-        # define time dependent functions   #
-        #####################################
-        # exponential growth rate of Ms at time t
-        r = function(t) {if(t < tp) {r0 - alpha*t}
-          else 0} #define time-varying r(t) - increase that slows and is then dominated by decay rate
-        
-        # calculate Re at time t
-        Re = RT - Rs - Rns # total number of receptors - those bound to specific ab - those bound to nonspecific ab
-        
-        #####################################
-        #	 calculate the derivatives
-        dMs = r(t)*Ms - d_mu*Ms  # specific Ab production and decay
-        dMns = 0 
-        dRs = k1*Ms*Re - k2*Rs
-        dRns = k1*Re*Mns - k2*Rns
-        dLs = k2*Rs - d_L*Ls
-        dLns = k2*Rns - d_L*Lns
-        
-        # output the derivatives
-        dy=c(dMs, dMns, dRs, dRns, dLs, dLns) #vector of derivatives 
-        
-        return(list(dy)) #lists vector and returns
-      }
-  ) 
-} 
- 
-################
-
 ### numerical simulation parms
 Tmax_ss = Tmax_ss # to get ss L_ns
 points_per_day_ss = points_per_day_ss
@@ -335,7 +283,7 @@ points_per_day_ss = points_per_day_ss
 Tmax = Tmax
 points_per_day = points_per_day
 
-### deSolve soltions
+### deSolve soltutions
 ODE_solns = lapply(t_halfs, function(t_half){ # half lives in days
   ### set parms 
     d_mu = log(2)/t_half #decay rate per day
@@ -573,7 +521,7 @@ plot = ggplot() +
 # print to viewer
 print(plot)
 
-#save
+# save
 file = here("results", "competition", "fig-peak_Ls_vs_thalf.png")
 ggsave(plot, file = file)
 
@@ -820,5 +768,140 @@ filled.contour(
   },
   key.title = title(main = bquote(atop("log"[10], "peak L"[s])), cex.main = 1)
 )
+
+```
+
+## Rapid Recall Responses
+
+A second result of ours is that known mechanisms that facilitate rapid recall of antibody responses systemically - namely, recall and expansion of already-class switched memory B cells - will increase the speed with which specific antibodies are recalled in the mucosa, as well. We show just how much more rapid this response is in the respiratory tract. 
+
+We note that plasma cells resident in the respiratory mucosa appear to have surface immunoglobulin, which should in principle facilitate their sensing of the presence of cognate antigen. We investigate the extent to which increased secretion of antibody by resident plasma cells can further increase the speed of recalling antibody responses in the mucosa. We call this mechanism "inducible secretion." 
+
+Models of memory recall and memory recall + inducible responses are saved to `functions.r`. 
+
+```{r define-parameters}
+# define parms 
+ # recruitment
+  tau = 1 # lag before E can switch, days (4 divisions / 2 divisions per day = 2)
+  sigma = log(100)/tau # recruitment rate out of the naive pool per day - we want the naive pool to be down to 100th of its size by time tau
+  N0 = 1 # initial naive pool size (must match N in init_cond)
+  # proliferation
+  r_E = log(2)/1 # division rate of E and EA per day, doubling time is 1 day
+  r_G = r_E/2 # division rate of G per day
+  r_M = r_E # division rate of M per day
+  # class-switching lag
+  g_tau = exp(r_E*tau) # expansion of a cohort during the lag; must match Ey's growth (r_E), so keep it exp(r_E*tau)
+  k = 2 # daughter cells that switch per switching division (1 (1 stays and 1 switches) or 2 (daughter cells switch together))
+  # fractions of divisions producing the next type
+  f_EG = 1/3 # E -> G
+  f_EA = 1/3 # E -> EA
+  f_AG = 1/3 # EA -> G
+  f_AP = 1/3 # EA -> P
+  f_GP = 1/3 # G -> P
+  f_GM = 1/3 # G -> M
+  f_MG = 1/3 # M -> G
+  f_MA = 1/3 # M -> EA
+  # plasma cells and antibody
+  d = log(2)/90 # loss rate of P (death or quiescence) per day, 90 day half life
+  alpha = 10 # antibody production rate per P cell per day, lots
+  d_A = log(2)/7 # antibody decay rate per day, 7 day half life
+
+  # recall conditions
+  # differences in initial conditions 
+  m_fold = 10 # fold difference in number of memory cells versus naive
+  Q0 = N0*m_fold # initial number of quiescent plasma cells during recall response (inducible) - currently the number of memory b cells
+  
+  # inducible dynamics
+  q = d # loss rate of P - quiescence
+  p = log(10)/1 # recruitment rate of quiescent cells, 1/10th remain after first day
+  
+# simulation parms: the first 3 days of each response
+Tmax_compare = 3
+points_per_day_compare = 24
+
+######################
+# save as list for model
+# As list
+params = list(
+  # recruitment
+  sigma = sigma, # recruitment rate out of the naive pool per day
+  N0 = N0, # initial naive pool size (must match N in init_cond)
+  # proliferation
+  r_E = r_E, # division rate of E and EA per day
+  r_G = r_G, # division rate of G per day
+  r_M = r_M, # division rate of M per day
+  # class-switching lag
+  tau = tau, # lag before E can switch, days (6 divisions / 2 per day = 3)
+  g_tau = exp(r_E*tau), # expansion of a cohort during the lag; must match Ey's growth (r_E), so keep it exp(r_E*tau)
+  k = k, # daughter cells that switch per switching division (1 or 2)
+  # fractions of divisions producing the next type
+  f_EG = f_EG, # E -> G
+  f_EA = f_EA, # E -> EA
+  f_AG = f_AG, # EA -> G
+  f_AP = f_AP, # EA -> P
+  f_GP = f_GP, # G -> P
+  f_GM = f_GM, # G -> M
+  f_MG = f_MG, # M -> G
+  f_MA = f_MA, # M -> EA
+  # plasma cells and antibody
+  d = d, # loss rate of P (death or quiescence) per day
+  alpha = alpha, # antibody production rate per P cell per day
+  d_A = d_A, # antibody decay rate per day
+  #inducible cell parms
+  p = p, # rate of recalling quiescent cells
+  q = q # rate of loss of P to quiescence
+)
+```
+
+```{r run-comparison}
+############ primary response: naive cells only, plasma cells die
+init_primary = c("N" = N0, "Ey" = 0, "Eo" = 0, "EA" = 0, "G" = 0, "M" = 0, "P" = 0, "A" = 0)
+out_primary = as.data.frame(ode(y = init_primary, times = seq(0, Tmax_compare, length.out = Tmax_compare*points_per_day_compare), func = bcell.model, parms = params,
+                                rtol = 1e-10, atol = 1e-8))
+
+############ secondary response: naive cells plus memory, plasma cells die
+init_secondary = c("N" = N0, "Ey" = 0, "Eo" = 0, "EA" = 0, "G" = 0, "M" = N0*m_fold, "P" = 0, "A" = 0)
+out_secondary = as.data.frame(ode(y = init_secondary, times = seq(0, Tmax_compare, length.out = Tmax_compare*points_per_day_compare), func = bcell.model, parms = params,
+                                  rtol = 1e-10, atol = 1e-8))
+
+############ inducible response: naive cells plus memory plus quiescent plasma cells
+init_inducible = c("N" = N0, "Ey" = 0, "Eo" = 0, "EA" = 0, "G" = 0, "M" = N0*m_fold, "P" = 0, "Q" = Q0, "A" = 0)
+out_inducible = as.data.frame(ode(y = init_inducible, times = seq(0, Tmax_compare, length.out = Tmax_compare*points_per_day_compare), func = bcell.inducible.model, parms = params,
+                                  rtol = 1e-10, atol = 1e-8))
+
+############ antibody dynamics in long form
+antibody_long = bind_rows(
+  out_primary   %>% select(time, number = A) %>% mutate(population = "primary"),
+  out_secondary %>% select(time, number = A) %>% mutate(population = "secondary"),
+  out_inducible %>% select(time, number = A) %>% mutate(population = "inducible")
+) %>%
+  mutate(population = factor(population, levels = c("primary", "secondary", "inducible"))) %>%   # fixes legend order
+  select(time, population, number)
+```
+
+```{r plot-comparison}
+# colors for the three models
+compare_colors = c(primary = "darkred", secondary = "darkblue", inducible = "darkorange")
+
+# ggplot
+plot_compare = ggplot() +
+  geom_line(data = antibody_long, aes(x = time, y = number, group = population, col = population, linetype = population), lwd = 1.5) + #plots each model seperately over time
+  labs(x = "days", y = "titer in mucosa", col = "", title = "antibody in primary, secondary and inducible responses") +
+  scale_color_manual(values = compare_colors, labels = c("primary" = "naive", "secondary" = "memory", "inducible" = "memory + \ninducible plasma cells")) + #changes colors to defined vector
+  scale_linetype_manual(values = c("primary" = "solid", "secondary" = "solid", "inducible" = "dashed")) +
+  guides(linetype = "none")+
+  theme_bw() +
+  theme(axis.text = element_text(size = 25),
+        axis.title = element_text(size = 25),
+        legend.title = element_text(size = 25),
+        legend.text = element_text(size = 25, hjust = 0),
+        legend.key.width = unit(0.06, "npc")) 
+
+# print
+print(plot_compare)
+
+#save
+file = here("results", "recall", "fig-model_comparison.png")
+ggsave(plot, file = file)
 
 ```

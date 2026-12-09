@@ -145,7 +145,7 @@ model_diagram   # shows in the RStudio Viewer
 # rsvg_png(charToRaw(svg_txt), "model_diagram.png", width = 2000)
 ```
 
-which can be written as the following system of delay differential equations.
+which can be written as the following system of differential equations.
 
 
 ## Model equations
@@ -188,8 +188,6 @@ Unswitched cells correspond to $E_y + E_o$.
 # deSolve model
 
 ```{r define-deSolve-model}
-library(deSolve)
-
 bcell.model <- function(t, y, parms)  # B cell recruitment, delayed class switching, and antibody production
 {with(as.list(parms),	# allows the parameter file parms to be as a list
       {
@@ -247,11 +245,11 @@ bcell.model <- function(t, y, parms)  # B cell recruitment, delayed class switch
 ```{r define-parameters}
 # define parms 
  # recruitment
-  tau = 2 # lag before E can switch, days (4 divisions / 2 divisions per day = 2)
+  tau = 1 # lag before E can switch, days (4 divisions / 2 divisions per day = 2)
   sigma = log(100)/tau # recruitment rate out of the naive pool per day - we want the naive pool to be down to 100th of its size by time tau
   N0 = 1 # initial naive pool size (must match N in init_cond)
   # proliferation
-  r_E = log(2)/0.5 # division rate of E and EA per day, doubling time is 1/2 day
+  r_E = log(2)/1 # division rate of E and EA per day, doubling time is 1 day
   r_G = r_E/2 # division rate of G per day
   r_M = r_E # division rate of M per day
   # class-switching lag
@@ -268,7 +266,7 @@ bcell.model <- function(t, y, parms)  # B cell recruitment, delayed class switch
   f_MA = 1/3 # M -> EA
   # plasma cells and antibody
   d = log(2)/90 # loss rate of P (death or quiescence) per day, 90 day half life
-  alpha = 10 # antibody production rate per P cell per day, lots
+  alpha = 1 # antibody production rate per P cell per day, lots
   d_A = log(2)/7 # antibody decay rate per day, 7 day half life
   # simulation timing 
   Tmax = 20 # maximum timeframe for simulation
@@ -525,7 +523,7 @@ bcell.inducible.model <- function(t, y, parms)  # as bcell.model, plus quiescent
 ```{r define-parameters-inducible}
 # same parameters as the primary response, plus quiescence and re-induction
 q = d # rate P become quiescent per day (same as death rate from prior model)
-p = log(10)/1 # rate Q are re-induced into P per day - 9/10th per day
+p = log(10)/1 # rate Q are re-induced into P per day - only 1/10th left by the end of the first day
 
 params_inducible = c(params, list(
   q = d, # rate P become quiescent per day
@@ -547,8 +545,7 @@ I will simulate the first 3 days, after which clonal expansion is expected to do
 ```{r defining-comparison-parms}
 # differences in initial conditions 
 m_fold = 10
-q_fold = 1/3 
-
+q_fold = 1
 ```
 
 ```{r run-comparison}
@@ -585,6 +582,11 @@ antibody_long = bind_rows(
   select(time, population, number)
 ```
 
+```{r }
+ggplot() + geom_line(data = out_inducible %>% select(time, P, Q), aes(x = time, y = P)) + geom_line(data = out_inducible %>% select(time, P, Q), aes(x = time, y = Q), color = "red")
+
+```
+
 ```{r plot-comparison}
 
 # colors for the three models
@@ -592,11 +594,17 @@ compare_colors = c(primary = "darkred", secondary = "darkblue", inducible = "dar
 
 # ggplot
 plot_compare = ggplot() +
-  geom_point(data = antibody_long, aes(x = time, y = number, group = population, col = population)) + #plots each model seperately over time
-  geom_line(data = antibody_long, aes(x = time, y = number, group = population, col = population)) + #plots each model seperately over time
-  labs(x = "days", y = "antibody (A)", col = "response", title = "antibody in primary, secondary and inducible responses") +
-  theme_bw() + #removes grey background and changes aesthetics
-  scale_color_manual(values = compare_colors) #changes colors to defined vector
+  geom_line(data = antibody_long, aes(x = time, y = number, group = population, col = population, linetype = population), lwd = 1.5) + #plots each model seperately over time
+  labs(x = "days", y = "titer in the mucosa", col = "", title = "antibody in primary, secondary and inducible responses") +
+  scale_color_manual(values = compare_colors, labels = c("primary" = "naive", "secondary" = "memory", "inducible" = "memory + \ninducible plasma cells")) + #changes colors to defined vector
+  scale_linetype_manual(values = c("primary" = "solid", "secondary" = "solid", "inducible" = "dashed")) +
+  guides(linetype = "none")+
+  theme_bw() +
+  theme(axis.text = element_text(size = 25),
+        axis.title = element_text(size = 25),
+        legend.title = element_text(size = 25),
+        legend.text = element_text(size = 25, hjust = 0),
+        legend.key.width = unit(0.06, "npc")) 
 
 # print
 print(plot_compare)
