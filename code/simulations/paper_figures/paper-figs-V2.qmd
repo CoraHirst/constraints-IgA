@@ -879,14 +879,14 @@ antibody_long = bind_rows(
   select(time, population, number)
 ```
 
-```{r plot-comparison}
+```{r plot-fig3}
 # colors for the three models
 compare_colors = c(primary = "darkred", secondary = "darkblue", inducible = "darkorange")
 
 # ggplot
-plot_compare = ggplot() +
-  geom_line(data = antibody_long, aes(x = time, y = number, group = population, col = population, linetype = population), lwd = 1.5) + #plots each model seperately over time
-  labs(x = "days", y = "titer in mucosa", col = "", title = "antibody in primary, secondary and inducible responses") +
+plot = ggplot() +
+  geom_line(data = antibody_long, aes(x = time, y = number, group = population, col = population, linetype = population), lwd = 2) + #plots each model seperately over time
+  labs(x = "days", y = "titer in mucosa", col = "") +
   scale_color_manual(values = compare_colors, labels = c("primary" = "naive", "secondary" = "memory", "inducible" = "memory + \ninducible plasma cells")) + #changes colors to defined vector
   scale_linetype_manual(values = c("primary" = "solid", "secondary" = "solid", "inducible" = "dashed")) +
   guides(linetype = "none")+
@@ -898,7 +898,7 @@ plot_compare = ggplot() +
         legend.key.width = unit(0.06, "npc")) 
 
 # print
-print(plot_compare)
+print(plot)
 
 #save
 file = here("results", "recall", "fig-model_comparison.png")

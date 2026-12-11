@@ -171,7 +171,7 @@ we also showed that $R_e = \frac{R_T}{1+\frac{k_1}{k_2}(M_s + M_ns)}$. So, the a
 $$
 \phi_S = k_1M_s\frac{R_T}{1+\frac{k_1}{k_2}(M_s + M_{ns})}
 $$
-This is looking seriously close to Michaelis-Mentin flux!
+This is looking seriously close to Michaelis-Menten flux!
 
 we know that $V_{max} = k_2R_T$, that is, the rate of transcytosis and the total number of receptors in the system. We can multiply the numerator by $\frac{k_1}{k_2}$ to produce $V_{max}*M_s$. 
 

@@ -109,7 +109,7 @@ I guess I would change the specific more than the nonspecific, but also, if we c
 
 This gives rise to the following dynamics in the mucosa over the course of infection: 
 
-```{r define-parameters-bioogical-dont-work include: FALSE}
+```{r define-parameters-biological-dont-work include: FALSE}
 # steady state nonspecific antibodies
 c = 1*10^5 #rate of influx of nonspecific IgA, Ab/time - comes from pb/dA - in mg/dl per day
 t_halfs = c(14,30,90,400, 4000, 20000) #half lives of mucosal ab in days - 2 weeks, 1 month, 3 months, 1 year, 10 years, 50 years
@@ -143,16 +143,16 @@ d_L = log(2)/t_half_L #decay rate in the lumen
 
 ```{r define-parameters}
 # generation of new response
-Ap = 100 #peak antibody titer will be the same as Mns for 90 days
+Ap = 10 #peak antibody titer will be the same as Mns for 90 days
 #initial ab titer
 A0 = 1 # initial specific ab concentration
-tp = 5 #time of peak titer -- days
+tp = 30 #time of peak titer -- days
 
 # steady state nonspecific antibodies
 t_halfs = c(30,90,400,4000) #half lives of mucosal ab in days - 1 month, 3 months, 1 year, 10 years :) 
 d_mus = log(2)/t_halfs #half lives in days
   names(d_mus) = t_halfs
-c = Ap*(log(2)/min(t_halfs))# calculate c such that the minimum M_ns = Ap = 100
+c = 100*(log(2)/min(t_halfs))# calculate c such that the minimum M_ns = Ap = 100
 Mns_vec = c/d_mus #vector of approximate ss solutions
   names(Mns_vec) = t_halfs
 
@@ -161,7 +161,7 @@ Mns_vec = c/d_mus #vector of approximate ss solutions
 Vmax = 10^3 # order of magnitude of peak response # we might vary this later
 k2 = 1/(2/24) #rate of transport - 1/T of transport which is 1/2hours or 1/2/24ths of a day
 RT = Vmax/k2 #total number (concentration) of receptors, Vmax = k2RT
-KM = Ap #choosing KM such that at peak in the absence of Mns, Ms would achieve 50% of max flux at peak
+KM = 100 #choosing KM such that KM = Mns for steady-state 90 day half life
 k1 = k2/KM #k2/min(Mns_vec) #rate of antibody binding such that KM is on the order of 10
 
 # dynamics in the lumen 
@@ -334,7 +334,7 @@ simplified_competition.model <- function(t, y, parms)  # Single partial immune c
 Tmax_ss = 10000 # to get ss L_ns
 points_per_day_ss = 1
 
-Tmax = 30
+Tmax = 90
 points_per_day = 24 
 
 ### deSolve soltions
@@ -391,8 +391,8 @@ print(plot)
 
 #plot spectific responses in the lumen
 plot = ggplot() +
-  geom_line(data = ODE_solns %>% filter(population %in% c("Lns", "Ls")), aes(x = time, y = log10(concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
-  scale_y_continuous(limits = c(-1,NA)) +
+  geom_line(data = ODE_solns %>% filter(population %in% c("Ls")), aes(x = time, y = (concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
+  #scale_y_continuous(limits = c(-1,NA)) +
   scale_color_manual(values = my_colors) +
   theme_bw()
 
@@ -461,14 +461,14 @@ And if we want to see how similar these are, we can plot them together:
 
 ```{r plot-MM-ODE-together}
 plot = ggplot() +
-  geom_line(data = ODE_solns %>% filter(population %in% c("Rns", "Rs")), aes(x = time, y = log10(k2*concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = "ODE")) +
-  geom_line(data = MM_soln, aes(x = time, y = log10(phi_s), group = factor(t_half), col = factor(t_half), linetype = "MM")) +
-  geom_line(data = MM_soln, aes(x = time, y = log10(phi_ns), group = factor(t_half), col = factor(t_half), linetype = "MM")) + 
+  geom_line(data = ODE_solns %>% filter(population %in% c("Rs")), aes(x = time, y = (k2*concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = "ODE")) +
+  geom_line(data = MM_soln, aes(x = time, y = (phi_s), group = factor(t_half), col = factor(t_half), linetype = "MM")) +
+  #geom_line(data = MM_soln, aes(x = time, y = (phi_ns), group = factor(t_half), col = factor(t_half), linetype = "MM")) + 
   scale_color_manual(values = my_colors) +
   scale_linetype_manual(values = c("ODE" = "solid", "MM" = "dashed")) +
-  labs(x = "time, days", y = "log10[R-Ab], mg/dL, over time", col = "mucosal Ab half-life, days", linetype = "Specificity", title = "flux of s and ns into the lumen over the course of infection") +
+  labs(x = "time, days", y = "[R-Ab], mg/dL, over time", col = "mucosal Ab half-life, days", linetype = "Specificity", title = "flux of s and ns into the lumen over the course of infection") +
   theme_bw() +
-  scale_y_continuous(limits = c(-1,NA)) +
+ #scale_y_continuous(limits = c(-1,NA)) +
   theme_bw()
 
 #print to viewer
@@ -481,10 +481,67 @@ Aww they're basically the same! All that running to stay in one place :) heck, I
 
 # Compare to the ODE including transport in steady state
 
+```{r define-model}
+# michaelis menten kinetics - desolve ode model
+IgA_competition.model <- function(t, y, parms)  # Single partial immune class (RPS)                       
+{with(as.list(parms),	# allows the parameter file parms to be as a list
+      {  
+        y = pmax(y,0)         # avoid negative values (not ideal but ok)
+        
+        # map the state variables
+        Ms = y[1]
+        Mns = y[2]
+        Rs = y[3]
+        Rns = y[4]
+        Ls = y[5]
+        Lns = y[6]
+        
+        # make empty variables for the derivatives
+        dMs = NaN
+        dMns = NaN
+        dRs = NaN
+        dRns = NaN
+        dLs = NaN
+        dLns = NaN
+        
+        #####################################
+        # define time dependent functions   #
+        #####################################
+        #####################################
+        # exponential growth rate of Ms at time t
+        r = function(t) {if(t <= tp) {r0 - alpha*t}
+          else 0} #define time-varying r(t) - increase that slows and is then dominated by decay rate
+        
+        # calculate Re at time t
+        Re = RT - Rs - Rns # total number of receptors - those bound to specific ab - those bound to nonspecific ab
+        
+        fold = f(d_mu = d_mu, k1=k1,k2=k2,c=c,Vmax =Vmax)
+        #####################################
+        #	 calculate the derivatives
+        dMs = r(t)*Ms*fold - k1*Ms*Re - d_mu*Ms  # specific Ab production and decay
+        dMns = c*fold - k1*Re*Mns - d_mu*Mns 
+        dRs = k1*Ms*Re - k2*Rs
+        dRns = k1*Re*Mns - k2*Rns
+        dLs = k2*Rs - d_L*Ls
+        dLns = k2*Rns - d_L*Lns
+        
+        # output the derivatives
+        dy=c(dMs, dMns, dRs, dRns, dLs, dLns) #vector of derivatives 
+        
+        return(list(dy)) #lists vector and returns
+      }
+  ) 
+} 
+
+```
+
 ```{r compare-approximation-full}
 ### parameters for competition model 
 ## define half-lifes
-t_halfs = c(14,30,90,400, 4000, 20000) #half lives of mucosal ab in days - 2 weeks, 1 month, 3 months, 1 year, 10 years, 50 years
+t_halfs = c(14,30,90,400, 4000) #half lives of mucosal ab in days - 2 weeks, 1 month, 3 months, 1 year, 10 years, 50 years
+
+#function to calculate steady state Mns
+ss_mns = function(d_mu, k2,k1,c,Vmax) {(-(d_mu*k2 + k1*Vmax -c*k1) + sqrt((d_mu*k2 +k1*Vmax-c*k1)^2+(4*d_mu*k1*c*k2)))/(2*d_mu*k1)}
 
 ### define initial conditions and parms
 # initial conditions
@@ -499,17 +556,18 @@ t_halfs = c(14,30,90,400, 4000, 20000) #half lives of mucosal ab in days - 2 wee
 Tmax_ss = 10000
 points_per_day_ss = 1
 
-Tmax = 30
+Tmax = 90
 points_per_day = 24 
 
 ### deSolve soltions
 ss_solns = lapply(t_halfs, function(t_half){ # half lives in days
 
-  ############ solve for steady state concentrations ###################
-  init_cond = c("Ms" = 0, "Mns" = Mns_init, "Rs" = 0, "Rns" = 0, "Ls" = 0, "Lns" = Lns_init)
   ### set parms 
     d_mu = log(2)/t_half #decay rate per day
     
+  ############ solve for steady state concentrations ###################
+  init_cond = c("Ms" = 0, "Mns" = 0, "Rs" = 0, "Rns" = 0, "Ls" = 0, "Lns" = Lns_init)
+  
   # As list
   params = list( #setting A
     # nonspecific ss
@@ -542,17 +600,43 @@ ss_solns = lapply(t_halfs, function(t_half){ # half lives in days
                                           names_to = "population",
                                           values_to = "concentration") %>% as.data.frame()
 
+# solve for ss Mns
+ss_mns_solutions = sapply(t_halfs, function(t_half){ss_mns(d_mu = log(2)/t_half,k2=k2,k1=k1,c=c,Vmax=Vmax)})
 
 #plot spectific responses in the lumen
 plot = ggplot() +
-  geom_line(data = ss_solns %>% filter(population %in% c("Mns", "Ms")), aes(x = time, y = log10(concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
-  scale_y_continuous(limits = c(-1,NA)) +
+  geom_line(data = ss_solns %>% filter(population %in% c("Lns", "Ls")), aes(x = time, y = (concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
+  #geom_hline(yintercept = ss_mns_solutions)+
+  #scale_y_continuous(limits = c(-1,NA)) +
   scale_color_manual(values = my_colors) +
   theme_bw()
 
 # print to viewer
 print(plot)
 
+
+```
+
+```{r compare steady-states}
+ss_mns = function(d_mu, k2,k1,c_prime,Vmax) {(-(d_mu*k2 + k1*Vmax -c_prime*k1) + sqrt((d_mu*k2 +k1*Vmax-c_prime*k1)^2+(4*d_mu*k1*c_prime*k2)))/(2*d_mu*k1)}
+ss_mns_simple = function(d_mu,c) {c/d_mu}
+
+# solve for ss Mns
+ss_mns_solutions = sapply(t_halfs, function(t_half){ss_mns(d_mu = log(2)/t_half,k2=k2,k1=k1,c_prime=c,Vmax=Vmax)})
+# solve for ss Mns
+ss_mns_simple_solutions = sapply(t_halfs, function(t_half){ss_mns_simple(d_mu = log(2)/t_half,c=c)})
+
+# if there is a factor f such that c = fc' and ss_mns=ss_mns_simple, lets see what setting our 
+f = function(d_mu, k1, k2, c, Vmax) {
+  1 + Vmax / (d_mu * (k2 / k1) + c)
+}
+
+# solve for ss Mns
+ss_mns_solutions = sapply(t_halfs, function(t_half){ss_mns(d_mu = log(2)/t_half,k2=k2,k1=k1,c_prime=c*f(d_mu = log(2)/t_half, k1=k1,k2=k2,c=c,Vmax =Vmax),Vmax=Vmax)})
+# solve for ss Mns
+ss_mns_simple_solutions = sapply(t_halfs, function(t_half){ss_mns_simple(d_mu = log(2)/t_half,c=c)})
+
+#lets try this again 
 
 ```
 

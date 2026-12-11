@@ -2,7 +2,7 @@
 title: "Evolutionary Constraints on the Longevity of IgA Antibody Titers:"
 subtitle: "Outline Part 2: Rapid recall of IgA responses from memory and inducible plasma cells"
 author: "Cora Hirst, Susi Linderman, Carl Davis, Hasan Ahmed, Rustom Antia..."
-output: html
+output: pdf
 ---
 
 
