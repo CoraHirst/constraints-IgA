@@ -81,6 +81,56 @@ simplified_competition.model <- function(t, y, parms)  # Single partial immune c
  ) 
 } 
 
+#full model with transport
+IgA_competition.model <- function(t, y, parms)  # Single partial immune class (RPS)                       
+{with(as.list(parms),	# allows the parameter file parms to be as a list
+      {  
+        y = pmax(y,0)         # avoid negative values (not ideal but ok)
+        
+        # map the state variables
+        Ms = y[1]
+        Mns = y[2]
+        Rs = y[3]
+        Rns = y[4]
+        Ls = y[5]
+        Lns = y[6]
+        
+        # make empty variables for the derivatives
+        dMs = NaN
+        dMns = NaN
+        dRs = NaN
+        dRns = NaN
+        dLs = NaN
+        dLns = NaN
+        
+        #####################################
+        # define time dependent functions   #
+        #####################################
+        # exponential growth rate of Ms at time t
+        r = function(t) {if(t <= tp) {r0 - alpha*t}
+          else 0} #define time-varying r(t) - increase that slows and is then dominated by decay rate
+        
+        # calculate Re at time t
+        Re = RT - Rs - Rns # total number of receptors - those bound to specific ab - those bound to nonspecific ab
+        
+        #####################################
+        #	 calculate the derivatives
+        dMs = r(t)*Ms - k1*Ms*Re - d_mu*Ms  # specific Ab production and decay
+        dMns = c - k1*Re*Mns - d_mu*Mns 
+        dRs = k1*Ms*Re - k2*Rs
+        dRns = k1*Re*Mns - k2*Rns
+        dLs = k2*Rs - d_L*Ls
+        dLns = k2*Rns - d_L*Lns
+        
+        # output the derivatives
+        dy=c(dMs, dMns, dRs, dRns, dLs, dLns) #vector of derivatives 
+        
+        return(list(dy)) #lists vector and returns
+      }
+  ) 
+} 
+
+
 # model with transport out
 transport_competition.model = function(t, y, parms)  # Single partial immune class (RPS)                       
 {with(as.list(parms),	# allows the parameter file parms to be as a list
@@ -181,7 +231,7 @@ Mns_vec = c/d_mus #vector of approximate ss solutions
 
 
 # transport
-Vmax = 10^3 # order of magnitude of peak response # we might vary this later
+Vmax = 10^-1 # order of magnitude of peak response # we might vary this later
 k2 = 1/(2/24) #rate of transport - 1/T of transport which is 1/2hours or 1/2/24ths of a day
 RT = Vmax/k2 #total number (concentration) of receptors, Vmax = k2RT
 KM = 100 #choosing KM such that at peak in the absence of Mns, Ms would achieve 50% of max flux at peak
@@ -216,7 +266,7 @@ MM_soln = lapply(t_halfs, function(t_half){
   alpha = (r0 - d_mu)/tp # rate of decay of exponential growth rate
 
   # set time vector parms
-  Tmax = 30 # total days
+  Tmax = 90 # total days
   points_per_day = 24 # every hour
   time = seq(0, Tmax, length.out = Tmax*points_per_day) #generate time vector
 
@@ -235,11 +285,11 @@ MM_soln = lapply(t_halfs, function(t_half){
 }) %>% do.call(rbind, .)
 
 ### Plot
-plot = ggplot() + geom_line(data = MM_soln, aes(x = time, y = log10(phi_s), group = factor(t_half), col = factor(t_half), linetype = "phi_s")) +
-  geom_line(data = MM_soln, aes(x = time, y = log10(phi_ns), group = factor(t_half), col = factor(t_half), linetype = "phi_ns")) + 
+plot = ggplot() + geom_line(data = MM_soln, aes(x = time, y = (phi_s), group = factor(t_half), col = factor(t_half), linetype = "phi_s")) +
+  geom_line(data = MM_soln, aes(x = time, y = (phi_ns), group = factor(t_half), col = factor(t_half), linetype = "phi_ns")) + 
   scale_color_manual(values = my_colors) +
   scale_linetype_manual(values = c("phi_s" = "solid", "phi_ns" = "dashed")) +
-  labs(x = "time, days", y = "log10[R-Ab], mg/dL, over time", col = "mucosal Ab half-life, days", linetype = "Specificity", title = "flux of s and ns into the lumen over the course of infection") +
+  labs(x = "time, days", y = "Flux [R-Ab] over time", col = "mucosal Ab half-life, days", linetype = "Specificity", title = "flux of s and ns into the lumen over the course of infection, MM approximation") +
   theme_bw()
   
 
@@ -297,27 +347,29 @@ plot = ggplot() +
   geom_line(data = ODE_solns %>% filter(population %in% c("Mns", "Ms")), aes(x = time, y = log10(concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
   scale_y_continuous(limits = c(-1,NA)) +
   scale_color_manual(values = my_colors) +
+  labs(title = "Mucosal antibody over time, simple ODE") +
   theme_bw()
 
 # print to viewer
 print(plot)
 
 #plot spectific responses in the lumen
-#plot = ggplot() +
-#  geom_line(data = ODE_solns %>% filter(population %in% c("Ls")), aes(x = time, y = (concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
+plot = ggplot() +
+  geom_line(data = ODE_solns %>% filter(population %in% c("Ls", "Lns")), aes(x = time, y = (concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
   #scale_y_continuous(limits = c(-1,NA)) +
- # scale_color_manual(values = my_colors) +
- # theme_bw()
+  scale_color_manual(values = my_colors) +
+  labs(title = "Lumen antibody over time, simple ODE") +
+  theme_bw()
 
 # print to viewer
-#print(plot)
+print(plot)
 
 # Plotting flux over time to compare 
 plot = ggplot() +
-  geom_line(data = ODE_solns %>% filter(population %in% c("Rns", "Rs")), aes(x = time, y = log10(k2*concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
-  scale_y_continuous(limits = c(-1,NA)) +
-  scale_x_continuous(limits = c(0,30)) +
-  labs(y = "flux, k2*Ri") +
+  geom_line(data = ODE_solns %>% filter(population %in% c("Rns", "Rs")), aes(x = time, y = (k2*concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
+  #scale_y_continuous(limits = c(-1,NA)) +
+  #scale_x_continuous(limits = c(0,30)) +
+  labs(y = "flux, k2*Ri", title = "simple ODE model") +
   scale_color_manual(values = my_colors) +
   theme_bw()
 
@@ -335,7 +387,7 @@ plot = ggplot() +
   #geom_line(data = MM_soln, aes(x = time, y = (phi_ns), group = factor(t_half), col = factor(t_half), linetype = "MM")) + 
   scale_color_manual(values = my_colors) +
   scale_linetype_manual(values = c("ODE" = "solid", "MM" = "dashed")) +
-  labs(x = "time, days", y = "[R-Ab] over time", col = "mucosal Ab half-life, days", linetype = "Specificity", title = "flux of s and ns into the lumen over the course of infection") +
+  labs(x = "time, days", y = "comparing flux over time, MM approximation versus simple ODE", col = "mucosal Ab half-life, days", linetype = "Model", title = "flux of s and ns into the lumen over the course of infection") +
   theme_bw() +
  #scale_y_continuous(limits = c(-1,NA)) +
   theme_bw()
@@ -349,10 +401,10 @@ ODE model with transport:
 ```{r}
 ### parameters for competition model 
 ## define half-lifes
-t_halfs = c(14,30,90,400, 4000) #half lives of mucosal ab in days - 2 weeks, 1 month, 3 months, 1 year, 10 years, 50 years
+t_halfs = c(30,90,400, 4000) #half lives of mucosal ab in days - 2 weeks, 1 month, 3 months, 1 year, 10 years, 50 years
 
 #function to calculate steady state Mns
-ss_mns = function(d_mu, k2,k1,c,Vmax) {(-(d_mu*k2 + k1*Vmax -c*k1) + sqrt((d_mu*k2 +k1*Vmax-c*k1)^2+(4*d_mu*k1*c*k2)))/(2*d_mu*k1)}
+#ss_mns = function(d_mu, k2,k1,c,Vmax) {(-(d_mu*k2 + k1*Vmax -c*k1) + sqrt((d_mu*k2 +k1*Vmax-c*k1)^2+(4*d_mu*k1*c*k2)))/(2*d_mu*k1)}
 
 ### define initial conditions and parms
 # initial conditions
@@ -377,7 +429,7 @@ ss_solns = lapply(t_halfs, function(t_half){ # half lives in days
     d_mu = log(2)/t_half #decay rate per day
     
   ############ solve for steady state concentrations ###################
-  init_cond = c("Ms" = 0, "Mns" = 0, "Ls" = 0, "Lns" = Lns_init)
+  init_cond = c("Ms" = 0, "Mns" = 0, "Rs" = 0, "Rns" = 0, "Ls" = 0, "Lns" = Lns_init)
   
   # As list
   params = list( #setting A
@@ -399,12 +451,12 @@ ss_solns = lapply(t_halfs, function(t_half){ # half lives in days
   )
   
   # ode solve for steady state without specific response (to account for transport of nonspecific to lumen)
-  init_cond = as.data.frame(ode(y = init_cond, times = seq(0, Tmax_ss, length.out = Tmax_ss*points_per_day_ss), transport_competition.model, parms = params)) %>% tail(.,1) %>% select(!time) %>% unlist(.)
+  init_cond = as.data.frame(ode(y = init_cond, times = seq(0, Tmax_ss, length.out = Tmax_ss*points_per_day_ss), IgA_competition.model, parms = params)) %>% tail(.,1) %>% select(!time) %>% unlist(.)
   
   ############## course of infection ######################
   init_cond["Ms"] = A0 # set specific antibody to increase
   
-  soln = as.data.frame(ode(y = init_cond, times = seq(0, Tmax, length.out = Tmax*points_per_day), transport_competition.model, parms = params)) %>% cbind(., t_half) 
+  soln = as.data.frame(ode(y = init_cond, times = seq(0, Tmax, length.out = Tmax*points_per_day), IgA_competition.model, parms = params)) %>% cbind(., t_half) 
   
   return(soln)
 }) %>% do.call(rbind, .) %>% pivot_longer(cols = !c(time, t_half),
@@ -412,21 +464,53 @@ ss_solns = lapply(t_halfs, function(t_half){ # half lives in days
                                           values_to = "concentration") %>% as.data.frame()
 
 # solve for ss Mns
-ss_mns_solutions = sapply(t_halfs, function(t_half){ss_mns(d_mu = log(2)/t_half,k2=k2,k1=k1,c=c,Vmax=Vmax)})
+#ss_mns_solutions = sapply(t_halfs, function(t_half){ss_mns(d_mu = log(2)/t_half,k2=k2,k1=k1,c=c,Vmax=Vmax)})
 
-#plot spectific responses in the lumen
+#plot spectific responses in the mucosa
 plot = ggplot() +
-  geom_line(data = ss_solns %>% filter(population %in% c("Mns", "Ms")), aes(x = time, y = (concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
-  geom_hline(yintercept = ss_mns_solutions)+
+  geom_line(data = ss_solns %>% filter(population %in% c("Mns", "Ms")), aes(x = time, y = log10(concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
+  #geom_hline(yintercept = ss_mns_solutions)+
   #scale_y_continuous(limits = c(-1,NA)) +
   scale_color_manual(values = my_colors) +
+  labs(title = "Mucosa over time, transport ODE")+
   theme_bw()
 
 # print to viewer
 print(plot)
 
+# plot specific responses in the lumen
+plot = ggplot() + 
+  geom_line(data = ss_solns %>% filter(population %in% c("Lns", "Ls")), aes(x = time, y = (concentration), group = interaction(factor(t_half), population), color = factor(t_half), linetype = factor(population))) +
+  #geom_hline(yintercept = ss_mns_solutions)+
+  #scale_y_continuous(limits = c(-1,NA)) +\
+  labs(title = "Lumen IgA over time, transport ODE")+
+  scale_color_manual(values = my_colors) +
+  theme_bw()
+
+# print to viewer
+print(plot)
+```
+
+And we can compare all three models! 
+
+```{r compare-all-models}
+plot = ggplot() +
+  geom_line(data = ODE_solns %>% filter(population %in% c("Rs")), aes(x = time, y = (concentration*k2), group = interaction(factor(t_half), population), color = factor(t_half), linetype = "simpleODE")) +
+  geom_line(data = MM_soln, aes(x = time, y = (phi_s), group = factor(t_half), col = factor(t_half), linetype = "MM")) +
+  geom_line(data = ss_solns %>% filter(population %in% c("Rs")), aes(x = time, y = (concentration)*k2, group = factor(t_half), col = factor(t_half), linetype = "transportODE")) + 
+  scale_color_manual(values = my_colors) +
+  scale_linetype_manual(values = c("simpleODE" = "solid", "transportODE" = "dotted", "MM" = "dashed")) +
+  labs(x = "time, days", y = "flux", title = "comparing flux, [R-Ab], over time across models", col = "mucosal Ab half-life, days", linetype = "Model") +
+  theme_bw() 
+
+#print to viewer
+print(plot)
 
 ```
+
+Very close! I bet theres some way to investigate the correction with the small parameter epsilon, but the approximation seems close enough that I don't know that we need to do taht right now. 
+
+# Correction? 
 
 At least for $\hat{M}_{ns}$, we can determine by what factor $c$ needs to increase so that the mucosal concentrations match what they do in the approximation:
 
@@ -546,4 +630,4 @@ print(plot)
 
 ```
 
-But how much does the transport need to decree 
+
